@@ -52,8 +52,8 @@
     },
     {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
-      desc: 'Línea germinal con tres oficios de soma: coraza (recibe menos daño), absorbente (toma más nutrientes) y motora (se mueve más rápido y arrastra al organismo). La red de la madre decide el tipo de cada hija. Color: ámbar germen, azul coraza, verde absorbente, magenta motora.',
-      p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3 },
+      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función y los genes de cohesión pueden agruparlo en organelas. Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
+      p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true },
     },
   ];
 
@@ -110,6 +110,8 @@
     const forceCpu = /[?&]cpu\b/.test(location.search);
     if (!forceCpu && window.FSimGPU && navigator.gpu) {
       try {
+        // En el celular (pantalla pequeña o táctil), mundo de 512: hasta 262 mil células, más fluido.
+        if (matchMedia('(max-width: 860px), (pointer: coarse)').matches) $('worldSize').value = '512';
         return await window.FSimGPU.GpuEngine.create($('world'), +$('worldSize').value);
       } catch (err) {
         console.warn('[FSim] WebGPU no disponible, uso CPU:', err);
@@ -240,6 +242,7 @@
     }
     if ('bodies' in engine.p) $('bodies').checked = !!engine.p.bodies;
     if ('germline' in engine.p) $('germline').checked = !!engine.p.germline;
+    if ('openFunctions' in engine.p) $('openFunctions').checked = !!engine.p.openFunctions;
     $('speedOut').textContent = `${$('speed').value} pasos/frame`;
     state.stepsPerFrame = +$('speed').value;
   }
@@ -268,6 +271,8 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  $('openFunctions').addEventListener('change', e => { if (engine && 'openFunctions' in engine.p) engine.p.openFunctions = e.target.checked; });
+  bindRange('typeSorting', 'typeSorting', v => (v === 0 ? 'no' : v.toFixed(2)), v => { engine.p.typeSorting = v; });
   bindRange('somaTypes', 'somaTypes', v => (v === 1 ? '1 · coraza' : v === 2 ? '2 · + absorbente' : '3 · + motora'), v => { engine.p.somaTypes = v; });
   bindRange('somaBonus', 'somaBonus', v => `×${(1 - v).toFixed(2)} daño`, v => { engine.p.somaBonus = v; });
   bindRange('sigTox', 'sigTox', v => (v === 0 ? 'inocua' : (v * 1000).toFixed(1) + ' ‰'), v => { engine.p.sigTox = v; });
@@ -334,8 +339,26 @@
     if (canvas._fsimBound) return;
     canvas._fsimBound = true;
     canvas.addEventListener('contextmenu', e => e.preventDefault());
+    // Pellizco con dos dedos: zoom en el punto medio y arrastre a la vez.
+    const touches = new Map();
+    let pinch = null;
+    const pinchInfo = () => {
+      const [a, b] = [...touches.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    };
+    const endTouch = e => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) pinch = null;
+    };
+    canvas.addEventListener('pointercancel', endTouch);
     canvas.addEventListener('pointerdown', e => {
-      canvas.setPointerCapture(e.pointerId);
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ }
+      if (touches.size === 2) {
+        pinch = pinchInfo();
+        if (state.pointer) { state.pointer.panning = true; state.pointer.panOnly = true; }
+        return;
+      }
       const w = toWorld(canvas, e.clientX, e.clientY);
       const panOnly = e.button !== 0 || e.shiftKey;
       state.pointer = { x: w.x, y: w.y, down: true, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, panning: panOnly, panOnly };
@@ -343,6 +366,14 @@
       if (state.tool === 'seed') engine.queueTool({ type: 'spawn', x: w.x, y: w.y, r: ui.spawn.r, count: ui.spawn.count });
     });
     canvas.addEventListener('pointermove', e => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && touches.size >= 2) {
+        const now = pinchInfo(), r = canvas.getBoundingClientRect();
+        engine.panBy(now.mx - pinch.mx, now.my - pinch.my);
+        if (pinch.d > 10) engine.zoomAt(now.mx - r.left, now.my - r.top, now.d / pinch.d);
+        pinch = now;
+        return;
+      }
       const w = toWorld(canvas, e.clientX, e.clientY);
       const pt = (state.pointer = Object.assign(state.pointer || {}, { x: w.x, y: w.y }));
       if (!pt.down) return;
@@ -355,7 +386,10 @@
       }
       pt.lx = e.clientX; pt.ly = e.clientY;
     });
-    canvas.addEventListener('pointerup', () => {
+    canvas.addEventListener('pointerup', e => {
+      const wasPinch = touches.size >= 2 || pinch;
+      endTouch(e);
+      if (wasPinch) { if (state.pointer) { state.pointer.down = touches.size > 0; } return; }
       const pt = state.pointer;
       if (!pt) return;
       if (pt.down && !pt.panning && state.tool === 'inspect') {

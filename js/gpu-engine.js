@@ -23,9 +23,10 @@
   const TS = 12;                // floats por muestra
   const CTRL_N = 32, STATS_N = 128, INSP_N = 48;
   // Red: 24 entradas → 24 ocultas (tanh) → 14 salidas. Pesos en f16, en bloques
-  // vec4<u32> de 8 pesos: [cabecera] [24 filas × 3 bloques] [14 filas × 3] [sesgos ×2]
+  // vec4<u32> de 8 pesos: [cabecera] [genes de forma y función ×2] [24 filas × 3 bloques] [14 filas × 3] [sesgos ×2]
   const NI = 24, NH = 24, NO = 14;
-  const OV = 1 + 3 * NH;        // primer bloque de la capa de salida
+  const HB = 3;                 // bloques antes de la red: identidad + 16 genes de cohesión y funciones
+  const OV = HB + 3 * NH;       // primer bloque de la capa de salida
   const BV = OV + 3 * NO;       // bloques de sesgos
   const GV = BV + 2;            // bloques vec4<u32> por genoma
   const GF = GV * 8;            // pesos (f16) por genoma
@@ -97,6 +98,11 @@
     germCohesion: 0,      // adhesión extra entre células de germen: se agrupan en el centro y el soma queda fuera
     bodyGap: 0,           // borde entre organismos: células de cuerpos distintos se repelen antes de tocarse (× suma de radios)
     somaTypes: 1,         // tipos de soma: 1 = coraza; 2 = + absorbente; 3 = + motora
+    typeCohesion: 0,      // adhesión homotípica según los genes de cohesión de cada tipo (organelas y capas)
+    openFunctions: false, // funciones abiertas: cada tipo de soma reparte protección/absorción/movimiento según sus genes
+    typeSorting: 0,       // cada tipo busca su sitio según su función: germen al centro, protección al borde
+    lifeCycle: false,     // ciclo de vida: al llegar a su tamaño adulto (gen 13) el organismo suelta propágulos
+    adultMin: 15,         // tamaño adulto mínimo (células): el gen añade hasta 300 más
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
     sigDecayA: 0.05,
@@ -199,7 +205,7 @@
     const out = [];
     const blk = k => `genomes[go + ${k}u]`;
     for (let h = 0; h < NH; h++) {
-      const r = 1 + 3 * h;
+      const r = HB + 3 * h;
       out.push(`    let h${h} = tanhs(dot8(${blk(r)}, i0, i1) + dot8(${blk(r + 1)}, i2, i3) + dot8(${blk(r + 2)}, i4, i5));`);
     }
     for (let v = 0; v < NH / 4; v++) out.push(`    let hv${v} = vec4f(h${4 * v}, h${4 * v + 1}, h${4 * v + 2}, h${4 * v + 3});`);
@@ -313,7 +319,8 @@ struct Params {
   quorum: f32, sigTox: f32, bodies: f32, bond: f32,
   gape: f32, exposure: f32, gapeCap: f32, miniMode: f32,
   germline: f32, somaBonus: f32, germCohesion: f32, bodyGap: f32,
-  somaTypes: f32, pad15: f32, pad16: f32, pad17: f32,
+  somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
+  lifeCycle: f32, adultMin: f32, pad19: f32, pad20: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -476,6 +483,10 @@ fn auxW(p: f32, size: f32) -> f32 { return bitcast<f32>(pack2x16float(vec2f(min(
 fn cellSize(i: u32) -> f32 { return max(unpack2x16float(bitcast<u32>(cells[RAUX + i].w)).y, 1.0); }
 // Tamaño que cuenta para la boca: con refugio, más allá de gapeCap no protege más.
 fn gapeOf(w: f32) -> f32 { let z = max(unpack2x16float(bitcast<u32>(w)).y, 1.0); return select(z, min(z, P.gapeCap), P.gapeCap > 0.0); }
+// slot1.z: índice de la célula (20 bits) | tipo celular (2 bits) | protección frente a mordiscos (7 bits).
+fn sIdx(z: f32) -> u32 { return bitcast<u32>(z) & 0xFFFFFu; }
+fn sFate(z: f32) -> u32 { return (bitcast<u32>(z) >> 20u) & 3u; }
+fn sArmor(z: f32) -> f32 { return f32((bitcast<u32>(z) >> 22u) & 127u) / 127.0; }
 fn pk(a: f32, b: f32) -> f32 { return bitcast<f32>(pack2x16float(vec2f(clamp(a, -60000.0, 60000.0), clamp(b, -60000.0, 60000.0)))); }
 fn upk(x: f32) -> vec2f { return unpack2x16float(bitcast<u32>(x)); }
 @compute @workgroup_size(${WG}) fn ccInit(@builtin(global_invocation_id) gid: vec3u) {
@@ -485,7 +496,7 @@ fn upk(x: f32) -> vec2f { return unpack2x16float(bitcast<u32>(x)); }
   let t = gid.x;
   if (t >= atomicLoad(&atom[CTRL + C_SORTN])) { return; }
   let s0 = slots[t * 2u];
-  let i = bitcast<u32>(slots[t * 2u + 1u].z);
+  let i = sIdx(slots[t * 2u + 1u].z);
   let bidI = bitcast<u32>(s0.z) >> 16u;
   let ri = RADIUS_K * sqrt(max(upk(s0.w).x, 0.1));
   var li = ccRoot(i);
@@ -509,7 +520,7 @@ fn upk(x: f32) -> vec2f { return unpack2x16float(bitcast<u32>(x)); }
         if ((bitcast<u32>(n0.z) >> 16u) != bidI) { continue; }
         let rr = (ri + RADIUS_K * sqrt(max(upk(n0.w).x, 0.1))) * 1.3;
         if (d2 > rr * rr) { continue; }
-        let j = bitcast<u32>(slots[q * 2u + 1u].z);
+        let j = sIdx(slots[q * 2u + 1u].z);
         if (j == i) { continue; }
         let lj = atomicLoad(&atom[CC + j]);
         if (lj < li) { atomicMin(&atom[CC + li], lj); li = lj; }
@@ -551,14 +562,16 @@ fn upk(x: f32) -> vec2f { return unpack2x16float(bitcast<u32>(x)); }
   let bid = bitcast<u32>(aux.z) & 0xFFFFu;
   let hz = (pack2x16float(vec2f(idv.x, 0.0)) & 0xFFFFu) | (bid << 16u);
   // Todo lo que una vecina necesita saber de esta célula va aquí, para no leer memoria suelta:
-  // [x, y, tono|cuerpo, (masa, vx)] [(energía, vy), (ataque·dieta + 2·tipo, tamaño para la boca), índice, (defensa, adhesión)]
+  // [x, y, tono|cuerpo, (masa, vx)] [(energía, vy), (ataque·dieta, tamaño para la boca), índice|tipo|protección, (defensa, adhesión)]
   let bodies = P.bodies > 0.5;
-  // Tipo celular (2 bits altos de la generación): 0 germen, 1 coraza, 2 absorbente, 3 motora.
-  let soma = 2.0 * f32(select(0u, metaB[i].z >> 30u, bodies && P.germline > 0.5));
+  // Tipo celular (2 bits altos de la generación): 0 germen, 1–3 soma.
+  let fate = select(0u, metaB[i].z >> 30u, bodies && P.germline > 0.5);
+  let armor = select(0.0, P.somaBonus * funcLevels(metaB[i].w - 1u, fate, P.openFunctions > 0.5).x, fate != 0u);
+  let ix = i | (fate << 20u) | (u32(clamp(armor, 0.0, 1.0) * 127.0 + 0.5) << 22u);
   let gs = select(1.0, gapeOf(aux.w), bodies && P.gape > 0.0);
   let def = min(aux.x * ou.x, 60000.0);
   slots[q] = vec4f(pv.x, pv.y, bitcast<f32>(hz), pk(body.x, pv.z));
-  slots[q + 1u] = vec4f(pk(body.y, pv.w), pk(ou.y * idv.y + soma, gs), bitcast<f32>(i), pk(def, ou.x));
+  slots[q + 1u] = vec4f(pk(body.y, pv.w), pk(ou.y * idv.y, gs), bitcast<f32>(ix), pk(def, ou.x));
 }
 
 // ── Reordenación espacial ────────────────────────────────────────────────────
@@ -568,7 +581,7 @@ fn upk(x: f32) -> vec2f { return unpack2x16float(bitcast<u32>(x)); }
 @compute @workgroup_size(${WG}) fn orderInit(@builtin(global_invocation_id) gid: vec3u) {
   let t = gid.x;
   if (t >= atomicLoad(&atom[CTRL + C_SORTN])) { return; }
-  lists[CKEY + t] = bitcast<u32>(slots[t * 2u + 1u].z);
+  lists[CKEY + t] = sIdx(slots[t * 2u + 1u].z);
 }
 fn gatherPair(t: u32, ra: u32, rb: u32) {
   if (t >= atomicLoad(&atom[CTRL + C_SORTN])) { return; }
@@ -619,7 +632,7 @@ fn putPair(t: u32, ra: u32, rb: u32) {
 @compute @workgroup_size(${WG}) fn think(@builtin(global_invocation_id) gid: vec3u) {
   let t = gid.x;
   if (t >= atomicLoad(&atom[CTRL + C_SORTN])) { return; }
-  thinkCell(bitcast<u32>(slots[t * 2u + 1u].z), brainTurn(t));
+  thinkCell(sIdx(slots[t * 2u + 1u].z), brainTurn(t));
 }
 
 // Turno de la red: se reparte por grupos de 32 hilos para no dividir un grupo SIMD.
@@ -643,8 +656,10 @@ fn thinkCell(i: u32, thinkNow: bool) {
   let bodyMode = P.bodies > 0.5;
   // Línea germinal: el bit alto de la generación marca el soma (no se divide).
   let germMode = P.germline > 0.5 && bodyMode;
-  let fate = select(0u, mt.z >> 30u, germMode);   // 0 germen, 1 coraza, 2 absorbente, 3 motora
+  let fate = select(0u, mt.z >> 30u, germMode);   // 0 germen, 1–3 tipos de soma
   let soma = fate != 0u;
+  let myL = funcLevels(g, fate, P.openFunctions > 0.5);   // protección, absorción, movimiento
+  let myCoh = select(0.0, clamp(gene(g, fate), 0.0, 2.0), germMode && P.typeCohesion > 0.0);
   let useGape = P.gape > 0.0 && bodyMode;
 
   let m = body.x;
@@ -663,6 +678,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
   var sep = vec2f(0.0);
   var push = vec2f(0.0);
   var kinV = vec2f(0.0);
+  var kinL = 0.0;
   var forV = vec2f(0.0);
   var nN = 0.0;
   var nK = 0.0;
@@ -694,7 +710,8 @@ fn thinkCell(i: u32, thinkNow: bool) {
         let d2 = dot(d, d);
         if (d2 > R2) { continue; }
         let n1 = slots[q + 1u];
-        let j = bitcast<u32>(n1.z);
+        let j = sIdx(n1.z);
+        let fateJ = sFate(n1.z);
         if (j == i) { continue; }
         let nw = unpack2x16float(bitcast<u32>(n1.w));
         checked++;
@@ -704,10 +721,13 @@ fn thinkCell(i: u32, thinkNow: bool) {
         let kin = hueDist(unpack2x16float(zb & 0xFFFFu).x, hueI) < P.kinDist;
         let mate = select(kin, (zb >> 16u) == bidI, bodyMode);
         nN += 1.0;
-        if (mate) { nK += 1.0; kinV += d; } else { forV += d; }
+        if (mate) { nK += 1.0; kinV += d; kinL += sqrt(d2); } else { forV += d; }
         let mv0 = upk(n0.w);
         let mj = max(mv0.x, 0.1);
-        let rr = ri + RADIUS_K * sqrt(mj);
+        // Mismo tipo celular y mismo cuerpo: se compactan más según su gen de cohesión (adhesión
+        // diferencial: así el tipo más cohesivo se agrupa en dominios y ocupa su sitio).
+        let sameT = mate && germMode && fateJ == fate;
+        let rr = (ri + RADIUS_K * sqrt(mj)) * select(1.0, 1.0 / (1.0 + 0.3 * P.typeCohesion * myCoh), sameT);
         let dist = sqrt(d2) + 1e-5;
         if (dist < rr) {
           let r = d * (P.stiffness * (rr - dist) / dist);
@@ -723,8 +743,10 @@ fn thinkCell(i: u32, thinkNow: bool) {
         } else if (mate && dist < rr * P.adhRange) {
           // Adhesión propia o mutua (media geométrica): con la mutua, las más cohesivas van al centro.
           // Adhesión diferencial (Steinberg): germen con germen se pega más → núcleo dentro, soma fuera.
-          let gg = germMode && !soma && upk(n1.y).x < 1.5;
-          let a = mix(adh, sqrt(adh * nw.y), P.adhMutual) * select(1.0, 1.0 + P.germCohesion, gg);
+          // Adhesión homotípica: el mismo tipo celular del mismo cuerpo se pega más, según su gen de
+          // cohesión. El tipo más cohesivo queda dentro y los tipos forman dominios (organelas).
+          let hom = select(1.0, 1.0 + P.typeCohesion * myCoh, sameT) * select(1.0, 1.0 + P.germCohesion, sameT && fate == 0u);
+          let a = mix(adh, sqrt(adh * nw.y), P.adhMutual) * hom;
           if (a > 0.0) { sep += d * (a * P.adhesion * (dist - rr) / dist); }
         }
         if (dist < rr * 1.3 && mate) {
@@ -739,13 +761,12 @@ fn thinkCell(i: u32, thinkNow: bool) {
         if (dist < rr * 1.15) {
           if (!kin && !mate && att > 0.02) {
             let ay = upk(n1.y);
-            let fateJ = floor(ay.x * 0.5 + 0.01);
-            let a = att - 0.6 * (ay.x - 2.0 * fateJ);
+            let a = att - 0.6 * ay.x;
             if (a > 0.0) {
               // Las presas pegadas a parientes se defienden mejor (nw.x = contactos·adhesión).
               var bm = min(a * P.bite * m / (1.0 + P.groupDefense * nw.x), mj * 0.5);
-              // La coraza es soma especializado en proteger: recibe menos daño.
-              if (germMode && fateJ == 1.0) { bm *= 1.0 - P.somaBonus; }
+              // El soma que dedica sus genes a proteger recibe menos daño.
+              if (germMode) { bm *= 1.0 - sArmor(n1.z); }
               // Boca: un organismo mayor que gape × el de la depredadora apenas se puede morder.
               if (useGape) {
                 let gf = clamp(P.gape * gapeOf(aux.w) / ay.y, 0.0, 1.0);
@@ -763,6 +784,21 @@ fn thinkCell(i: u32, thinkNow: bool) {
         }
       }
     }
+  }
+
+  // Cada tipo ocupa su lugar según su función (como en un embrión: la epidermis fuera, las gónadas
+  // dentro). La célula estima si está en el borde de su organismo (sus parientes quedan hacia un solo
+  // lado) y, cuanto más central sea su sitio, más empuja hacia dentro; las demás quedan desplazadas
+  // hacia fuera. Germen → centro; absorción → a media altura; movimiento → cerca del borde;
+  // protección → borde. Con funciones abiertas, el sitio sale de la mezcla que dicten sus genes.
+  if (germMode && P.typeSorting > 0.0 && nK > 0.0) {
+    let asym = length(kinV) / (kinL + 1e-3);
+    var pref = 0.0;
+    if (soma) { pref = (myL.x * 1.0 + myL.y * 0.55 + myL.z * 0.85) / (myL.x + myL.y + myL.z + 1e-4); }
+    // Cada célula busca su profundidad: asym ≈ 0 en el centro y ≈ 0,5–0,6 en el borde. Si está más
+    // afuera que su sitio, va hacia sus parientes (dentro); si está más adentro, se aleja (fuera).
+    let kd = kinV / (length(kinV) + 1e-4);
+    sep += kd * (P.typeSorting * (asym - 0.55 * pref));
   }
 
   // Si se llegó al tope de vecinas (zona apiñada), la repulsión vista se queda corta:
@@ -839,7 +875,7 @@ ${nnWGSL()}
   var nth = body.w + turn + (rnd() - 0.5) * 0.1;
   nth = nth - 6.2831853 * floor(nth / 6.2831853);
   // La célula motora es soma especializado en moverse (y con las uniones arrastra al organismo).
-  let spd = idv.w * select(thrust * 0.3, thrust, thrust > 0.0) * select(1.0, 1.0 + 2.0 * P.somaBonus, fate == 3u);
+  let spd = idv.w * select(thrust * 0.3, thrust, thrust > 0.0) * (1.0 + 2.0 * P.somaBonus * myL.z);
   let tv = vec2f(cos(nth), sin(nth)) * spd;
   var nv = pv.zw + (tv - pv.zw) * 0.25;
   if (mw > 0.0) { nv = mix(nv, mv / mw, min(P.bond * mw / (mw + 1.0), 0.95)); }
@@ -874,7 +910,7 @@ ${nnWGSL()}
   let herb = 1.0 - diet;
   // Superficie: rodeada por su propio cuerpo, toca menos medio y absorbe menos.
   // La absorbente es soma especializado en alimentarse: pide (y recibe) más nutrientes.
-  let expo = (1.0 - P.exposure * clamp(kinTouch / 6.0, 0.0, 1.0)) * select(1.0, 1.0 + 2.0 * P.somaBonus, fate == 2u);
+  let expo = (1.0 - P.exposure * clamp(kinTouch / 6.0, 0.0, 1.0)) * (1.0 + 2.0 * P.somaBonus * myL.y);
   atomicAdd(&atom[DEM + fi], u32(P.uptake * m * herb * herb * expo * DEMS));
 }
 
@@ -904,7 +940,7 @@ ${nnWGSL()}
   var e = body.y;
   let herb = 1.0 - idv.y;
   let mfate = select(0u, mt.z >> 30u, P.germline > 0.5 && P.bodies > 0.5);
-  let expo = (1.0 - P.exposure * clamp(cells[RAUX + i].x / 6.0, 0.0, 1.0)) * select(1.0, 1.0 + 2.0 * P.somaBonus, mfate == 2u);
+  let expo = (1.0 - P.exposure * clamp(cells[RAUX + i].x / 6.0, 0.0, 1.0)) * (1.0 + 2.0 * P.somaBonus * funcLevels(mt.w - 1u, mfate, P.openFunctions > 0.5).y);
   e += P.uptake * m * herb * herb * expo * field[SHR + fi] * P.foodYield;
   e += f32(takeAtom(XFER + i)) / FX;
   let dmg = f32(takeAtom(DMG + i)) / FX;
@@ -1034,12 +1070,16 @@ fn mutateGenome(src: u32, dst: u32) {
   // hija sea mutante (cuello de botella unicelular: cada organismo es un clon).
   let pa = cells[RAUX + p];
   let pd = unpack2x16float(bitcast<u32>(pa.y));
-  let newBody = P.bodies > 0.5 && (pd.x > 0.0 || cg != pg);
+  let psz = unpack2x16float(bitcast<u32>(pa.w)).y;
+  // Ciclo de vida: un organismo que ya alcanzó su tamaño adulto (heredable, gen 13) no crece más;
+  // las hijas de su germen se sueltan y fundan organismos nuevos (como los gonidios de Volvox).
+  let adult = P.adultMin + 300.0 / (1.0 + exp(-gene(pg, 13u)));
+  let grown = P.lifeCycle > 0.5 && P.germline > 0.5 && psz >= adult;
+  let newBody = P.bodies > 0.5 && (pd.x > 0.0 || cg != pg || grown);
   let cb = select(pa.z, bitcast<f32>(nid), newBody);
   // Línea germinal: la madre decide si la hija es soma; quien funda un cuerpo es siempre germen.
   let cfate = select(0u, u32(clamp(round(pd.y), 0.0, 3.0)), P.germline > 0.5 && P.bodies > 0.5 && pd.y > 0.5 && !newBody);
   // La hija hereda el tamaño del organismo de la madre (1 si funda uno nuevo).
-  let psz = unpack2x16float(bitcast<u32>(pa.w)).y;
   cells[RAUX + c] = vec4f(0.0, 0.0, cb, auxW(0.0, select(psz, 1.0, newBody)));
   // La hija hereda el trozo de la madre (o es su propio trozo si funda cuerpo) hasta el próximo recuento.
   atomicStore(&atom[CC + c], select(atomicLoad(&atom[CC + p]), c, bitcast<u32>(cb) != bitcast<u32>(pa.z)));
@@ -1149,7 +1189,7 @@ fn capacityAt(k: u32) -> f32 {
   if (notFinite(pv.x) || notFinite(pv.y)) { return; }
   let px = min(u32(pv.x / P.W * f32(MN)), MN - 1u);
   let py = min(u32(pv.y / P.H * f32(MN)), MN - 1u);
-  let c = colorOf(u32(P.miniMode), P.germline > 0.5 && P.bodies > 0.5, i, cells[RBODY + i], cells[RID + i]);
+  let c = colorOf(u32(P.miniMode), P.germline > 0.5 && P.bodies > 0.5, P.openFunctions > 0.5, i, cells[RBODY + i], cells[RID + i]);
   let k = MINI + (py * MN + px) * 4u;
   atomicAdd(&atom[k], u32(clamp(c.r, 0.0, 4.0) * 64.0));
   atomicAdd(&atom[k + 1u], u32(clamp(c.g, 0.0, 4.0) * 64.0));
@@ -1404,12 +1444,31 @@ var<workgroup> wst: array<atomic<u32>, 64>;
   // Color de una célula según el modo (común al render y al minimapa).
   function colorWGSL() {
     return /* wgsl */ `
+// Gen k (0–15) de forma y función del genoma g (bloques 1 y 2):
+// 0–3 cohesión [germen, t1, t2, t3] · 4–6 t1 [protección, absorción, movimiento] · 7–9 t2 · 10–12 t3.
+fn gene(g: u32, k: u32) -> f32 {
+  let v = genomes[g * GV + 1u + (k >> 3u)];
+  let s = k & 7u;
+  let w = select(select(v.x, v.y, s >= 2u), select(v.z, v.w, s >= 6u), s >= 4u);
+  let h = unpack2x16float(w);
+  return select(h.x, h.y, (s & 1u) == 1u);
+}
+// Nivel de cada función (protección, absorción, movimiento) de un tipo de soma. Con funciones
+// abiertas sale de los genes: reparto normalizado con rendimiento convexo (w^1,5), así especializarse
+// compensa pero el reparto lo decide la evolución. Si no, cada tipo hace una sola cosa.
+fn funcLevels(g: u32, t: u32, open: bool) -> vec3f {
+  if (t == 0u) { return vec3f(0.0); }
+  if (!open) { return vec3f(select(0.0, 1.0, t == 1u), select(0.0, 1.0, t == 2u), select(0.0, 1.0, t == 3u)); }
+  let b = 4u + 3u * (t - 1u);
+  let w = max(vec3f(gene(g, b), gene(g, b + 1u), gene(g, b + 2u)), vec3f(0.0)) + vec3f(0.02);
+  return pow(w / (w.x + w.y + w.z), vec3f(1.5));
+}
 fn hsv(h: f32, s: f32, v: f32) -> vec3f {
   let k = vec3f(1.0, 2.0 / 3.0, 1.0 / 3.0);
   let p = abs(fract(vec3f(h) + k) * 6.0 - vec3f(3.0));
   return v * mix(vec3f(1.0), clamp(p - vec3f(1.0), vec3f(0.0), vec3f(1.0)), s);
 }
-fn colorOf(mode: u32, gl: bool, ii: u32, body: vec4f, idv: vec4f) -> vec3f {
+fn colorOf(mode: u32, gl: bool, open: bool, ii: u32, body: vec4f, idv: vec4f) -> vec3f {
   let m = max(body.x, 0.1);
   var c: vec3f;
   if (mode == 0u) {
@@ -1455,12 +1514,16 @@ fn colorOf(mode: u32, gl: bool, ii: u32, body: vec4f, idv: vec4f) -> vec3f {
     // Tipos celulares: paleta fija por tipo, igual en todos los organismos.
     if (gl) {
       let ft = metaB[ii].z >> 30u;
-      // Canales secundarios bajos: aunque se apilen, conservan el tono (no se lavan a blanco).
-      // El germen, atenuado: suele ser mayoría y taparía a los especialistas.
+      // El germen, atenuado: suele ser mayoría y taparía a los especialistas. El soma, por su mezcla
+      // de funciones: azul protección, verde absorción, magenta movimiento (canales secundarios bajos
+      // para que, aunque se apilen, conserven el tono).
       if (ft == 0u) { c = vec3f(0.55, 0.3, 0.02); }
-      else if (ft == 1u) { c = vec3f(0.12, 0.32, 1.0); }
-      else if (ft == 2u) { c = vec3f(0.12, 0.9, 0.2); }
-      else { c = vec3f(1.0, 0.1, 0.62); }
+      else {
+        let L = funcLevels(metaB[ii].w - 1u, ft, open);
+        let k = L / max(max(L.x, max(L.y, L.z)), 1e-3);
+        c = k.x * vec3f(0.12, 0.32, 1.0) + k.y * vec3f(0.12, 0.9, 0.2) + k.z * vec3f(1.0, 0.1, 0.62);
+        c = c / max(max(c.x, max(c.y, c.z)), 1.0);
+      }
     } else { c = hsv(idv.x, 0.5, 0.45); }
   } else {
     let a = cells[RACT + ii];
@@ -1484,7 +1547,7 @@ struct RP {
   cursor: vec4f,
   cursorColor: vec4f,
   rs: f32, highlight: u32, texW: f32, texH: f32,
-  bloom: f32, germ: f32, pad1: f32, pad2: f32,
+  bloom: f32, germ: f32, openF: f32, pad2: f32,
 };
 @group(0) @binding(0) var<uniform> R: RP;
 @group(0) @binding(1) var<storage, read> cells: array<vec4f>;
@@ -1492,6 +1555,7 @@ struct RP {
 @group(0) @binding(3) var<storage, read> field: array<f32>;
 @group(0) @binding(4) var accum: texture_2d<f32>;
 @group(0) @binding(5) var samp: sampler;
+@group(0) @binding(6) var<storage, read> genomes: array<vec4u>;
 
 struct VO {
   @builtin(position) pos: vec4f,
@@ -1550,7 +1614,7 @@ fn viewCenter() -> vec2f {
 }
 
 fn cellColor(ii: u32, body: vec4f, idv: vec4f) -> vec3f {
-  var c = colorOf(R.colorMode, R.germ > 0.5, ii, body, idv);
+  var c = colorOf(R.colorMode, R.germ > 0.5, R.openF > 0.5, ii, body, idv);
   if (R.highlight != NONE && metaB[ii].w - 1u != R.highlight) { c = vec3f(dot(c, vec3f(0.33))) * 0.05; }
   return c;
 }
@@ -1715,7 +1779,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(108 * 4);
+      this.uData = new ArrayBuffer(112 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(36 * 4);
@@ -1749,7 +1813,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(108 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(112 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -1819,6 +1883,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
           { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
           { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+          { binding: 6, visibility: VF, buffer: { type: 'read-only-storage' } },
         ],
       });
       const rpl = dev.createPipelineLayout({ bindGroupLayouts: [rbgl] });
@@ -1873,6 +1938,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           { binding: 3, resource: { buffer: B.field } },
           { binding: 4, resource: this.texViews[k] },
           { binding: 5, resource: this.sampler },
+          { binding: 6, resource: { buffer: B.genomes } },
         ],
       }));
       this.viewChanged = true;
@@ -1976,7 +2042,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[92] = p.quorum || 0; f[93] = p.sigTox || 0; f[94] = p.bodies ? 1 : 0; f[95] = p.bond || 0;
       f[96] = p.gape || 0; f[97] = p.exposure || 0; f[98] = p.gapeCap || 0; f[99] = this.miniMode || 0;
       f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = p.bodyGap || 0;
-      f[104] = p.somaTypes || 1; f[105] = 0; f[106] = 0; f[107] = 0;
+      f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
+      f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = 0; f[111] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2033,8 +2100,13 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       g[1] = rand() < 0.2 ? 0.3 + rand() * 0.5 : rand() * 0.12;
       g[2] = rand();
       g[3] = rand();
+      // Genes de forma y función (bloques 1–2): cohesión de cada tipo celular [germen, t1, t2, t3]
+      // y, para cada tipo de soma, cuánto dedica a proteger, absorber y moverse.
+      for (let k = 8; k < 12; k++) g[k] = rand() * 2;
+      for (let k = 12; k < 21; k++) g[k] = gauss() * 0.6;
+      g[21] = gauss();   // tamaño adulto (ciclo de vida): 15 + 300·sigmoide(gen)
       const s1 = 1.3 / Math.sqrt(NI), s2 = 1.6 / Math.sqrt(NH);
-      for (let k = 8; k < 8 * OV; k++) g[k] = gauss() * s1;
+      for (let k = 8 * HB; k < 8 * OV; k++) g[k] = gauss() * s1;
       for (let k = 8 * OV; k < 8 * BV; k++) g[k] = gauss() * s2;
       const b = 8 * BV;
       for (let k = 0; k < NO; k++) g[b + k] = gauss() * 0.5;
@@ -2272,7 +2344,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const big = Math.max(this.canvas.width, this.canvas.height);
       const rs = pointMode ? Math.min(1, Math.max(0.3, (L.W * cam.zoom) / big))
         : cam.zoom < 2.5 ? Math.min(1, Math.max(0.5, 1100 / big)) : 1;
-      f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = 0; f[35] = 0;
+      f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = p.openFunctions ? 1 : 0; f[35] = 0;
       this.pointMode = pointMode;
       if (rs !== this.lastRs) { this.lastRs = rs; f[4] = 0; }
       f[28] = rs; u[29] = this.highlight == null ? 0xFFFFFFFF : this.highlight;
@@ -2393,7 +2465,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           { label: 'Memoria 2', text: f[15].toFixed(2) },
         ];
         if (this.p.bodies) desc.extra.push({ label: 'Organismo', text: `#${u[28]} · ${u[29].toLocaleString('es-ES')} ${u[29] === 1 ? 'célula' : 'células'}` });
-        if (this.p.bodies && this.p.germline) desc.extra.push({ label: 'Tipo', text: CELL_TYPES[u[30]] || '—' });
+        if (this.p.bodies && this.p.germline) desc.extra.push({ label: 'Tipo', text: (this.p.openFunctions && u[30] ? `soma · tipo ${u[30]} (funciones según sus genes)` : CELL_TYPES[u[30]]) || '—' });
       }
       if (this.onInspect) this.onInspect(desc, req);
     }

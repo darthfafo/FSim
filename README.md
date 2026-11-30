@@ -58,7 +58,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 | Mutación alta | Evolución rápida e inestable. |
 | Multicelulares | Modo cuerpos con uniones, boca (×2) y refugio de tamaño (100 células): ~70–80 % de las células vive en miles de organismos separados (racimos, rosetas, cuerpos redondos, redes ramificadas) que se reproducen soltando propágulos. Activa el color «Cuerpo». |
 | Línea germinal | Como «Multicelulares», pero la red decide si cada hija es soma (no se divide, recibe un 80 % menos de daño, gasta menos y cede su excedente al cuerpo) o germen. El germen se pega más al germen y se agrupa en el centro; un borde mantiene separados los organismos. Germen con el color de su organismo, soma con el complementario. |
-| Organismos complejos | Línea germinal con tres oficios de soma: coraza (recibe menos daño), absorbente (toma más nutrientes) y motora (más velocidad; arrastra al organismo). Activa el color «Tipos». |
+| Organismos complejos | Línea germinal con tres tipos de soma cuyas funciones evolucionan (proteger, absorber, moverse), ciclo de vida con tamaño adulto heredable, cada tipo buscando su sitio según su función y genes de cohesión para organelas. Activa el color «Tipos». |
 | Organismos | Quórum con toxicidad leve: colonias con zonas concéntricas (centro y borde con células en otro estado), laberintos tipo Turing y campos punteados. Activa el color «Estado». |
 
 ## Colores
@@ -68,7 +68,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 - **Energía:** de morado (hambrienta) a amarillo (bien alimentada).
 - **Señales:** magenta = emite A, cian = emite B.
 - **Estado:** el color sale del estado de la red de cada célula (memoria y salidas). Los clones de un mismo linaje cambian de color según su posición, así que se ven capas, núcleos, bordes y tipos celulares que en «Linaje» son invisibles.
-- **Tipos:** tipo celular con paleta fija: ámbar tenue germen (suele ser mayoría), azul coraza, verde absorbente, magenta motora.
+- **Tipos:** ámbar tenue germen (suele ser mayoría); el soma según su función: azul protección, verde absorción, magenta movimiento, y mezclas de esos colores si sus genes reparten el esfuerzo.
 - **Cuerpo:** cada organismo con su propio tono dentro del color de su linaje; las células del borde (pocas vecinas del mismo cuerpo) brillan más. Con línea germinal, el germen lleva el color de su organismo y el soma el complementario, más oscuro: un núcleo rodeado de un anillo de otro color.
 
 ## Datos y linajes
@@ -96,6 +96,10 @@ Parámetros experimentales del motor (por defecto apagados; se cambian desde la 
 | `exposure` | Las células rodeadas por su cuerpo absorben menos nutrientes | No limita el tamaño (las redes son finas) |
 | `germline`, `somaBonus` | Línea germinal y ventaja del soma (también hay casilla y deslizador) | Ver «Del unicelular al organismo» |
 | `somaTypes` | Oficios del soma: 1 coraza; 2 + absorbente; 3 + motora (también hay deslizador) | Ver «Tipos de soma» |
+| `openFunctions` | Cada tipo de soma reparte protección / absorción / movimiento según 3 genes (rendimiento convexo, w^1,5) | La evolución inventa especialistas propios |
+| `typeCohesion` | Genes de cohesión por tipo: mismo tipo del mismo cuerpo se pega y compacta más | Sin organelas medibles todavía |
+| `typeSorting` | Cada tipo busca su profundidad según su función (germen al centro, protección al borde) | Efecto mínimo: los organismos casi no tienen interior |
+| `lifeCycle`, `adultMin` | Al llegar al tamaño adulto (gen heredable) el organismo suelta propágulos | Más soma y más organismos mixtos |
 | `bodyGap` | Borde entre organismos: células de cuerpos distintos se repelen antes de tocarse | Con 0,8, la mitad de las células en organismos separados y ~3–4 veces más organismos con capas |
 | `germCohesion` | Adhesión extra germen–germen (adhesión diferencial de Steinberg) | Con 1, unas 3 veces más organismos con núcleo de germen y borde de soma; con 2 los organismos se aprietan y la multicelularidad cae |
 | `quorum`, `sigTox` | Emisión basal de B y su toxicidad (también hay deslizadores) | Zonas concéntricas; con `sigTox` > 0,002 la población cae; con cuerpos, la toxicidad favorece a las células sueltas |
@@ -142,12 +146,17 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 4. **Adhesión diferencial** (`germCohesion` = 1): el germen se pega más al germen, se agrupa en el centro y empuja el soma al borde. Los organismos con núcleo y membrana aparecen unas 3 veces más (media de ~6 a la vez frente a menos de 2), aunque siguen siendo una minoría.
 5. **Borde entre organismos** (`bodyGap` = 0,8): sin él, los organismos se tocan y forman una alfombra en la que no se distingue ninguno. Con un hueco entre cuerpos distintos (una «pared»), en torno a la mitad de las células vive en organismos separados de 20 a 2.000 células y los organismos con núcleo de germen y borde de soma suben a 7–8 a la vez (frente a 0–2,5).
 6. **Tipos de soma** (`somaTypes` = 3, escenario «Organismos complejos»): el soma puede especializarse en coraza, absorbente o motora, y la madre elige el oficio de cada hija. Con un solo oficio, un organismo tiene como mucho 2 tipos celulares (1,3–2 de media). Con tres, la media sube a 1,7–2,9 tipos por organismo: en la mejor semilla, al tick 12.000, 614 organismos combinan 3 tipos, 10 tienen los 4 y el 57 % de las células vive en organismos de 3 o más tipos. El oficio más elegido es el absorbente, luego la coraza; la motora es rara. Varía mucho entre semillas: en unas la complejidad crece con el tiempo y en otras decae.
-7. **Tamaño:** la relación de las volvocales (más soma en organismos más grandes) aparece de forma pasajera (22–26 % de soma en organismos de más de 512 células frente a 1–5 % en los pequeños) pero no se mantiene. El resultado varía mucho entre semillas: en algunas un organismo gigante sin soma domina el mundo.
+7. **Funciones abiertas, organelas y lugar de cada tipo** (escenario «Organismos complejos»). Cada genoma tiene 16 genes nuevos de forma y función: cohesión de cada tipo celular, reparto de cada tipo de soma entre proteger, absorber y moverse, y tamaño adulto.
+   - **Funciones:** la evolución inventa sus propios especialistas. En una semilla, el tipo 1 acabó absorbente, el 2 protector y el 3 absorbente; en otra, uno motor y otro protector. El movimiento es el oficio menos elegido.
+   - **Ciclo de vida:** con tamaño adulto, el soma sube al 35–58 % de las células y los organismos con varios tipos pasan de 100–250 a 800–1.500, con 2,1–2,6 tipos por organismo.
+   - **Lugar de cada tipo:** todavía **no** funciona. Ni los genes de cohesión, ni compactar el mismo tipo, ni que cada tipo busque su profundidad según su función producen capas u organelas medibles. El soma ya queda un poco más en el borde que el germen (borde local 0,60–0,64 frente a 0,55), pero los organismos tienen una mediana de 13–16 células y casi todas son de borde: no hay un «dentro» donde ordenar nada. Hace falta que los organismos sean más grandes y compactos; imponer un tamaño adulto mínimo de 120 no lo consigue, porque se rompen antes.
+8. **Tamaño:** la relación de las volvocales (más soma en organismos más grandes) aparece de forma pasajera (22–26 % de soma en organismos de más de 512 células frente a 1–5 % en los pequeños) pero no se mantiene. El resultado varía mucho entre semillas: en algunas un organismo gigante sin soma domina el mundo.
 
 ## Controles
 
 - **Rueda / pellizco:** zoom. **Arrastrar** (con «Inspeccionar», o botón derecho / Mayús con cualquier herramienta): mover la cámara. **Doble clic** o `0`: vista completa.
 - **Vista:** con WebGPU el mundo ocupa todo el escenario, sin franjas: como es un toro, con zoom 1 el lado mayor muestra el mundo entero y en el menor se ve una parte.
+- **Celular:** el panel va debajo del mundo, a todo el ancho. Pellizco con dos dedos: zoom; arrastrar con un dedo: mover; tocar una célula: inspeccionarla. En pantallas pequeñas o táctiles el mundo arranca en 512 (más fluido).
 - **Mapa** (abajo a la derecha): todo el mundo con el modo de color actual y el rectángulo de lo que se está viendo. Clic o arrastre: centra la cámara ahí. Se oculta con «Mapa» en Vista.
 - **Clic** con «Inspeccionar»: selecciona una célula (genoma, clones vivos, conducta actual). `F`: la cámara la sigue. Si muere, pasa a seguir a una de sus hijas.
 - **Sembrar / Nutrientes / Exterminar:** intervenciones sobre el mundo.

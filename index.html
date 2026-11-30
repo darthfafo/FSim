@@ -109,6 +109,13 @@
             <label for="somaTypes" title="Cuántos oficios puede tener el soma: coraza, absorbente y motora">Tipos de soma <output id="somaTypesOut"></output></label>
             <input id="somaTypes" type="range" min="1" max="3" step="1" value="1">
           </div>
+          <div class="toggles gpu-only" style="margin-bottom: 10px" hidden>
+            <label title="Cada tipo de soma reparte su esfuerzo entre proteger, absorber y moverse según sus genes: la evolución inventa los oficios"><input type="checkbox" id="openFunctions"> Funciones abiertas</label>
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="typeSorting" title="Cada tipo celular busca su sitio en el organismo (centro o borde) según su gen de cohesión">Orden por tipo <output id="typeSortingOut"></output></label>
+            <input id="typeSorting" type="range" min="0" max="1.5" step="0.05" value="0">
+          </div>
           <div class="field gpu-only" hidden>
             <label for="somaBonus" title="Cuánto menos daño recibe el soma al ser mordido (y la mitad de eso, cuánto menos gasta en mantenerse)">Ventaja del soma <output id="somaBonusOut"></output></label>
             <input id="somaBonus" type="range" min="0" max="1" step="0.05" value="0.5">

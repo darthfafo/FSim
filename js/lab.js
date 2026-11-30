@@ -28,14 +28,20 @@
     const enc = dev.createCommandEncoder();
     keys.forEach((k, j) => enc.copyBufferToBuffer(B.cells, REG[k] * rbytes, rb, j * rbytes, rbytes));
     enc.copyBufferToBuffer(B.meta, 0, rb, keys.length * rbytes, rbytes);
+    const gbytes = (L.GMAX + 1) * root.FSimGPU.GV * 16;
+    const gb = dev.createBuffer({ size: gbytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    enc.copyBufferToBuffer(B.genomes, 0, gb, 0, gbytes);
     dev.queue.submit([enc.finish()]);
-    await rb.mapAsync(GPUMapMode.READ);
+    await Promise.all([rb.mapAsync(GPUMapMode.READ), gb.mapAsync(GPUMapMode.READ)]);
     const buf = rb.getMappedRange().slice(0);
-    rb.unmap();
-    rb.destroy();
+    const gbuf = gb.getMappedRange().slice(0);
+    rb.unmap(); rb.destroy(); gb.unmap(); gb.destroy();
     const s = { MAX, W: L.W, tick: e.tick, kinDist: e.p.kinDist };
     keys.forEach((k, j) => { s[k] = new Float32Array(buf, j * rbytes, MAX * 4); });
     s.meta = new Uint32Array(buf, keys.length * rbytes, MAX * 4);
+    s.genomes = new Uint16Array(gbuf);
+    s.GV = root.FSimGPU.GV;
+    s.open = !!e.p.openFunctions;
     return s;
   }
 
@@ -154,6 +160,27 @@
     const typeHist = [0, 0, 0, 0, 0];
     let typeSum = 0, typeOrgs = 0, inTri = 0;
     const fateRim = [0, 0, 0, 0], fateRimN = [0, 0, 0, 0];
+    const orgStats = { n: 0, lay: 0, H: 0, ordered: 0, organelles: 0, dSG: 0, nSG: 0 };
+    // Borde local por tipo (asimetría del vecindario: 0 dentro, ~0,5 en el borde), en organismos ≥ minN.
+    const rimT = [0, 0, 0, 0], rimN = [0, 0, 0, 0];
+    const rhoByType = [0, 0, 0, 0], rhoByTypeN = [0, 0, 0, 0];
+    // Funciones medias de cada tipo de soma, ponderadas por células (de los genes).
+    const fnSum = [null, [0, 0, 0], [0, 0, 0], [0, 0, 0]], fnN = [0, 0, 0, 0];
+    const f16 = h => { const sg = h & 0x8000 ? -1 : 1, ex = (h >> 10) & 31, m = h & 1023; return ex === 0 ? sg * m * 2 ** -24 : ex === 31 ? NaN : sg * (1 + m / 1024) * 2 ** (ex - 15); };
+    for (let k = 0; k < n; k++) {
+      const i = alive[k], t = s.meta[i * 4 + 2] >>> 30;
+      if (!t || !s.genomes) continue;
+      let L;
+      if (!s.open) L = [t === 1 ? 1 : 0, t === 2 ? 1 : 0, t === 3 ? 1 : 0];
+      else {
+        const g = s.meta[i * 4 + 3] - 1, base = g * s.GV * 8 + 8 + 4 + 3 * (t - 1);
+        const w = [0, 1, 2].map(q => Math.max(f16(s.genomes[base + q]), 0) + 0.02);
+        const sw = w[0] + w[1] + w[2];
+        L = w.map(v => (v / sw) ** 1.5);
+      }
+      for (let q = 0; q < 3; q++) fnSum[t][q] += L[q];
+      fnN[t]++;
+    }
     const nucRings = [];
     const orgs = [];
     const featCount = {};
@@ -203,17 +230,24 @@
       let nBord = 0, nInt = 0, sB = 0, sI = 0, sC = 0, nC = 0;
       const fcount = [0, 0, 0, 0];
       const R2 = o.neigh * o.neigh;
+      const rhoT = [0, 0, 0, 0];
+      let contacts = 0, sameContacts = 0;
       mem.forEach((k, q) => {
         let vx = 0, vy = 0, vl = 0, c = 0;
+        const fk = s.meta[alive[k] * 4 + 2] >>> 30;
         forNeighbors(k, j => {
           if (root_[j] !== r) return;
           const dx = wrap(X[j] - X[k]), dy = wrap(Y[j] - Y[k]);
           const d2 = dx * dx + dy * dy;
           if (d2 > R2) return;
           vx += dx; vy += dy; vl += Math.sqrt(d2); c++;
+          const lr = 1.3 * (Rr[k] + Rr[j]);
+          if (d2 < lr * lr) { contacts++; if ((s.meta[alive[j] * 4 + 2] >>> 30) === fk) sameContacts++; }
         });
+        rhoT[fk] += rad[q] / r90;
         const asym = Math.hypot(vx, vy) / (vl + 1e-6);
         const i = alive[k];
+        rimT[fk] += asym; rimN[fk]++;
         const isB = asym > 0.45 || c <= 2, isI = asym < 0.2 && c >= 5;
         const rho = rad[q] / r90;
         const z = rho < 0.4 ? 0 : rho < 0.75 ? 1 : 2;
@@ -251,6 +285,22 @@
       const organism = elong > 0.4 && nBord >= 8 && nInt >= 8 && Math.max(D, Dm / 1.6) >= o.minD;
       const layered = organism && Math.min(sCM, sMR) > o.minLayer * 1.6;
       const nT = fcount.filter(c => c >= 2 && c >= 0.05 * mem.length).length;
+      // Orden espacial: capas (cada tipo a su distancia del centro) y organelas (dominios del mismo tipo).
+      const present = [0, 1, 2, 3].filter(t => fcount[t] >= 3);
+      if (present.length >= 2) {
+        const means = present.map(t => rhoT[t] / fcount[t]);
+        const lay = Math.max(...means) - Math.min(...means);
+        const ps = present.map(t => fcount[t] / mem.length);
+        const expct = ps.reduce((a, v) => a + v * v, 0);
+        const H = contacts > 0 && expct < 0.95 ? (sameContacts / contacts - expct) / (1 - expct) : 0;
+        orgStats.n++; orgStats.lay += lay; orgStats.H += H;
+        if (lay >= 0.25) orgStats.ordered++;
+        if (H >= 0.3) orgStats.organelles++;
+        present.forEach((t, k) => { rhoByType[t] += means[k]; rhoByTypeN[t]++; });
+        // Soma frente a germen en el mismo organismo: > 0 = el soma queda más hacia el borde.
+        const somaN = fcount[1] + fcount[2] + fcount[3];
+        if (fcount[0] >= 3 && somaN >= 3) { orgStats.dSG += (rhoT[1] + rhoT[2] + rhoT[3]) / somaN - rhoT[0] / fcount[0]; orgStats.nSG++; }
+      }
       typeHist[nT]++; typeSum += nT; typeOrgs++;
       if (nT >= 3) inTri += mem.length;
       // Línea germinal con forma de célula: borde de soma («membrana») y centro de germen («núcleo»).
@@ -287,7 +337,13 @@
       fSoma: +(n ? somaAll / n : 0).toFixed(3), nGL,
       fates: fateAll.map(v => +(n ? v / n : 0).toFixed(3)),
       typesPerOrg: +(typeOrgs ? typeSum / typeOrgs : 0).toFixed(2), typeHist, f3types: +(n ? inTri / n : 0).toFixed(3),
-      rimShare: fateRim.map((v, k) => (fateRimN[k] ? +(v / fateRimN[k]).toFixed(2) : null)), fGL: +(n ? inGL / n : 0).toFixed(3), gltop: gl.sort((a, b) => b.n - a.n).slice(0, 6),
+      rimShare: fateRim.map((v, k) => (fateRimN[k] ? +(v / fateRimN[k]).toFixed(2) : null)),
+      layering: +(orgStats.n ? orgStats.lay / orgStats.n : 0).toFixed(2), organelleH: +(orgStats.n ? orgStats.H / orgStats.n : 0).toFixed(2),
+      nOrdered: orgStats.ordered, nOrganelles: orgStats.organelles, nMixed: orgStats.n,
+      somaOut: +(orgStats.nSG ? orgStats.dSG / orgStats.nSG : 0).toFixed(3), nSG: orgStats.nSG,
+      rimByType: rimT.map((v, t) => (rimN[t] ? +(v / rimN[t]).toFixed(3) : null)),
+      rhoByType: rhoByType.map((v, t) => (rhoByTypeN[t] ? +(v / rhoByTypeN[t]).toFixed(2) : null)),
+      functions: fnSum.map((v, t) => (v && fnN[t] ? v.map(x => +(x / fnN[t]).toFixed(2)) : null)), fGL: +(n ? inGL / n : 0).toFixed(3), gltop: gl.sort((a, b) => b.n - a.n).slice(0, 6),
       rings, nucRings: nucRings.length, fNucRings: +(n ? inNucRings / n : 0).toFixed(3),
       score: +(fOrg * Math.min(meanD, 4) + 2 * fLay + 2 * (n ? inNucRings / n : 0)).toFixed(3),
       feats: featCount, top: orgs.slice(0, 6), dbg: o.dbg, rtop: nucRings.sort((a, b) => b.n - a.n).slice(0, 6),
@@ -376,7 +432,7 @@
     }).catch(err => { lab.status = 'error ' + err.message; });
     return lab.status;
   }
-  const row = r => `${r.tick} n${r.n} multi${r.fMulti} sep${r.fBodies} tipos[g,c,a,m]=${r.fates} tipos/org=${r.typesPerOrg} hist=${r.typeHist} capas=${r.nGL} borde%=${r.rimShare}`;
+  const row = r => `${r.tick} n${r.n} multi${r.fMulti} tipos=${r.fates} t/org=${r.typesPerOrg} capas=${r.layering}(${r.nOrdered}/${r.nMixed}) organelas=${r.organelleH}(${r.nOrganelles}) ρ=${r.rhoByType} fn=${JSON.stringify(r.functions)}`;
 
   function look(org, zoom) {
     const e = root.FSimApp.engine;

@@ -2,7 +2,7 @@
  * FSim — motor WebGPU (modelo neuronal).
  *
  * Cada célula es una partícula con masa, energía, orientación y memoria.
- * Su conducta la decide una red neuronal (24 → 24 → 12) codificada en su
+ * Su conducta la decide una red neuronal (24 → 24 → 14) codificada en su
  * genoma. Los clones comparten genoma en un banco de la GPU; al dividirse,
  * con cierta probabilidad la hija recibe una copia mutada (genoma nuevo).
  *
@@ -22,9 +22,9 @@
   const SAMPLE_N = 4096;        // células muestreadas para el espacio de rasgos
   const TS = 12;                // floats por muestra
   const CTRL_N = 32, STATS_N = 128, INSP_N = 48;
-  // Red: 24 entradas → 24 ocultas (tanh) → 12 salidas. Pesos en f16, en bloques
-  // vec4<u32> de 8 pesos: [cabecera] [24 filas × 3 bloques] [12 filas × 3] [sesgos ×2]
-  const NI = 24, NH = 24, NO = 12;
+  // Red: 24 entradas → 24 ocultas (tanh) → 14 salidas. Pesos en f16, en bloques
+  // vec4<u32> de 8 pesos: [cabecera] [24 filas × 3 bloques] [14 filas × 3] [sesgos ×2]
+  const NI = 24, NH = 24, NO = 14;
   const OV = 1 + 3 * NH;        // primer bloque de la capa de salida
   const BV = OV + 3 * NO;       // bloques de sesgos
   const GV = BV + 2;            // bloques vec4<u32> por genoma
@@ -96,6 +96,7 @@
     somaBonus: 0.5,       // ventaja del soma: menos daño al ser mordido (×(1−b)) y menos mantenimiento (×(1−b/2))
     germCohesion: 0,      // adhesión extra entre células de germen: se agrupan en el centro y el soma queda fuera
     bodyGap: 0,           // borde entre organismos: células de cuerpos distintos se repelen antes de tocarse (× suma de radios)
+    somaTypes: 1,         // tipos de soma: 1 = coraza; 2 = + absorbente; 3 = + motora
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
     sigDecayA: 0.05,
@@ -128,9 +129,11 @@
     { value: 'signals', label: 'Señales', hint: 'Magenta = emite A (corto alcance) · Cian = emite B (largo alcance).' },
     { value: 'state', label: 'Estado', hint: 'Color = estado de la red de cada célula (memoria y salidas). Revela capas y tipos celulares dentro de una colonia.' },
     { value: 'body', label: 'Cuerpo', hint: 'Cada organismo con su propio tono dentro del color de su linaje. El borde (pocas vecinas del mismo cuerpo) brilla más. Útil con el modo cuerpos.' },
+    { value: 'celltype', label: 'Tipos', hint: 'Tipo celular (con línea germinal): ámbar tenue = germen · azul = coraza · verde = absorbente · magenta = motora. Sin línea germinal, el linaje en tenue.' },
   ];
 
-  const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5 };
+  const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5, celltype: 6 };
+  const CELL_TYPES = ['germen', 'soma · coraza (menos daño)', 'soma · absorbente (más nutrientes)', 'soma · motora (más velocidad)'];
 
   function mulberry32(a) {
     return function () {
@@ -205,6 +208,7 @@
     out.push('    let bias0 = vec4f(unpack2x16float(bA.x), unpack2x16float(bA.y));');
     out.push('    let bias1 = vec4f(unpack2x16float(bA.z), unpack2x16float(bA.w));');
     out.push('    let bias2 = vec4f(unpack2x16float(bB.x), unpack2x16float(bB.y));');
+    out.push('    let bias3 = vec4f(unpack2x16float(bB.z), unpack2x16float(bB.w));');
     const c = ['x', 'y', 'z', 'w'];
     for (let o = 0; o < NO; o++) {
       const r = OV + 3 * o;
@@ -309,6 +313,7 @@ struct Params {
   quorum: f32, sigTox: f32, bodies: f32, bond: f32,
   gape: f32, exposure: f32, gapeCap: f32, miniMode: f32,
   germline: f32, somaBonus: f32, germCohesion: f32, bodyGap: f32,
+  somaTypes: f32, pad15: f32, pad16: f32, pad17: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -546,9 +551,10 @@ fn upk(x: f32) -> vec2f { return unpack2x16float(bitcast<u32>(x)); }
   let bid = bitcast<u32>(aux.z) & 0xFFFFu;
   let hz = (pack2x16float(vec2f(idv.x, 0.0)) & 0xFFFFu) | (bid << 16u);
   // Todo lo que una vecina necesita saber de esta célula va aquí, para no leer memoria suelta:
-  // [x, y, tono|cuerpo, (masa, vx)] [(energía, vy), (ataque·dieta + 2·soma, tamaño para la boca), índice, (defensa, adhesión)]
+  // [x, y, tono|cuerpo, (masa, vx)] [(energía, vy), (ataque·dieta + 2·tipo, tamaño para la boca), índice, (defensa, adhesión)]
   let bodies = P.bodies > 0.5;
-  let soma = select(0.0, 2.0, bodies && P.germline > 0.5 && (metaB[i].z >> 31u) == 1u);
+  // Tipo celular (2 bits altos de la generación): 0 germen, 1 coraza, 2 absorbente, 3 motora.
+  let soma = 2.0 * f32(select(0u, metaB[i].z >> 30u, bodies && P.germline > 0.5));
   let gs = select(1.0, gapeOf(aux.w), bodies && P.gape > 0.0);
   let def = min(aux.x * ou.x, 60000.0);
   slots[q] = vec4f(pv.x, pv.y, bitcast<f32>(hz), pk(body.x, pv.z));
@@ -637,7 +643,8 @@ fn thinkCell(i: u32, thinkNow: bool) {
   let bodyMode = P.bodies > 0.5;
   // Línea germinal: el bit alto de la generación marca el soma (no se divide).
   let germMode = P.germline > 0.5 && bodyMode;
-  let soma = germMode && (mt.z >> 31u) == 1u;
+  let fate = select(0u, mt.z >> 30u, germMode);   // 0 germen, 1 coraza, 2 absorbente, 3 motora
+  let soma = fate != 0u;
   let useGape = P.gape > 0.0 && bodyMode;
 
   let m = body.x;
@@ -732,13 +739,13 @@ fn thinkCell(i: u32, thinkNow: bool) {
         if (dist < rr * 1.15) {
           if (!kin && !mate && att > 0.02) {
             let ay = upk(n1.y);
-            let somaJ = ay.x >= 1.5;
-            let a = att - 0.6 * (ay.x - select(0.0, 2.0, somaJ));
+            let fateJ = floor(ay.x * 0.5 + 0.01);
+            let a = att - 0.6 * (ay.x - 2.0 * fateJ);
             if (a > 0.0) {
               // Las presas pegadas a parientes se defienden mejor (nw.x = contactos·adhesión).
               var bm = min(a * P.bite * m / (1.0 + P.groupDefense * nw.x), mj * 0.5);
-              // El soma es un especialista en sobrevivir: recibe menos daño.
-              if (germMode && somaJ) { bm *= 1.0 - P.somaBonus; }
+              // La coraza es soma especializado en proteger: recibe menos daño.
+              if (germMode && fateJ == 1.0) { bm *= 1.0 - P.somaBonus; }
               // Boca: un organismo mayor que gape × el de la depredadora apenas se puede morder.
               if (useGape) {
                 let gf = clamp(P.gape * gapeOf(aux.w) / ay.y, 0.0, 1.0);
@@ -805,7 +812,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
     let i3 = vec4f(tanhs(aC * 0.5), tanhs(dot(aG, fwd)), tanhs(dot(aG, lft)), tanhs(bC * 0.5));
     let i4 = vec4f(tanhs(dot(bG, fwd)), tanhs(dot(bG, lft)), st.z, st.x);
     // Con línea germinal, la última entrada dice si la célula es soma (si no, su edad).
-    let i5 = vec4f(st.y, sin(body.z * 0.07), rnd() * 2.0 - 1.0, select(body.z / P.maxAge, select(0.0, 1.0, soma), germMode));
+    let i5 = vec4f(st.y, sin(body.z * 0.07), rnd() * 2.0 - 1.0, select(body.z / P.maxAge, f32(fate) / 3.0, germMode));
 
     // Red neuronal (código desenrollado, generado en JS).
     let go = g * GV;
@@ -822,12 +829,17 @@ ${nnWGSL()}
     m0 = tanhs(o8);
     m1 = tanhs(o9);
     det = tanhs(o10);
-    sInt = tanhs(o11);
+    // Destino de la próxima hija: germen (−1) o un tipo de soma (1 coraza, 2 absorbente, 3 motora).
+    var ft = 1.0;
+    if (P.somaTypes >= 2.0 && o12 > max(o13, 0.0)) { ft = 2.0; }
+    if (P.somaTypes >= 3.0 && o13 > max(o12, 0.0)) { ft = 3.0; }
+    sInt = select(-1.0, ft, o11 > 0.0);
   }
 
   var nth = body.w + turn + (rnd() - 0.5) * 0.1;
   nth = nth - 6.2831853 * floor(nth / 6.2831853);
-  let spd = idv.w * select(thrust * 0.3, thrust, thrust > 0.0);
+  // La célula motora es soma especializado en moverse (y con las uniones arrastra al organismo).
+  let spd = idv.w * select(thrust * 0.3, thrust, thrust > 0.0) * select(1.0, 1.0 + 2.0 * P.somaBonus, fate == 3u);
   let tv = vec2f(cos(nth), sin(nth)) * spd;
   var nv = pv.zw + (tv - pv.zw) * 0.25;
   if (mw > 0.0) { nv = mix(nv, mv / mw, min(P.bond * mw / (mw + 1.0), 0.95)); }
@@ -861,7 +873,8 @@ ${nnWGSL()}
   cells[RAUX + i] = vec4f(kinTouch, bitcast<f32>(pack2x16float(vec2f(det, sInt))), ownBody, auxW(pressure, mySz));
   let herb = 1.0 - diet;
   // Superficie: rodeada por su propio cuerpo, toca menos medio y absorbe menos.
-  let expo = 1.0 - P.exposure * clamp(kinTouch / 6.0, 0.0, 1.0);
+  // La absorbente es soma especializado en alimentarse: pide (y recibe) más nutrientes.
+  let expo = (1.0 - P.exposure * clamp(kinTouch / 6.0, 0.0, 1.0)) * select(1.0, 1.0 + 2.0 * P.somaBonus, fate == 2u);
   atomicAdd(&atom[DEM + fi], u32(P.uptake * m * herb * herb * expo * DEMS));
 }
 
@@ -890,7 +903,8 @@ ${nnWGSL()}
   var m = body.x;
   var e = body.y;
   let herb = 1.0 - idv.y;
-  let expo = 1.0 - P.exposure * clamp(cells[RAUX + i].x / 6.0, 0.0, 1.0);
+  let mfate = select(0u, mt.z >> 30u, P.germline > 0.5 && P.bodies > 0.5);
+  let expo = (1.0 - P.exposure * clamp(cells[RAUX + i].x / 6.0, 0.0, 1.0)) * select(1.0, 1.0 + 2.0 * P.somaBonus, mfate == 2u);
   e += P.uptake * m * herb * herb * expo * field[SHR + fi] * P.foodYield;
   e += f32(takeAtom(XFER + i)) / FX;
   let dmg = f32(takeAtom(DMG + i)) / FX;
@@ -901,7 +915,7 @@ ${nnWGSL()}
     m -= dmg;
     killed = m < 0.3;
   }
-  let isSoma = P.germline > 0.5 && P.bodies > 0.5 && (mt.z >> 31u) == 1u;
+  let isSoma = mfate != 0u;
   let thrift = select(1.0, 1.0 - 0.5 * P.somaBonus, isSoma);
   e -= (P.cellCost + P.basal * m) * thrift + P.moveCost * m * dot(nb.zw, nb.zw) + st.w;
   let reserve = 0.4 * m;
@@ -1023,16 +1037,16 @@ fn mutateGenome(src: u32, dst: u32) {
   let newBody = P.bodies > 0.5 && (pd.x > 0.0 || cg != pg);
   let cb = select(pa.z, bitcast<f32>(nid), newBody);
   // Línea germinal: la madre decide si la hija es soma; quien funda un cuerpo es siempre germen.
-  let somaChild = P.germline > 0.5 && P.bodies > 0.5 && pd.y > 0.0 && !newBody;
+  let cfate = select(0u, u32(clamp(round(pd.y), 0.0, 3.0)), P.germline > 0.5 && P.bodies > 0.5 && pd.y > 0.5 && !newBody);
   // La hija hereda el tamaño del organismo de la madre (1 si funda uno nuevo).
   let psz = unpack2x16float(bitcast<u32>(pa.w)).y;
   cells[RAUX + c] = vec4f(0.0, 0.0, cb, auxW(0.0, select(psz, 1.0, newBody)));
   // La hija hereda el trozo de la madre (o es su propio trozo si funda cuerpo) hasta el próximo recuento.
   atomicStore(&atom[CC + c], select(atomicLoad(&atom[CC + p]), c, bitcast<u32>(cb) != bitcast<u32>(pa.z)));
   cells[RID + c] = idFromGenome(cg);
-  let gen = (mt.z & 0x7FFFFFFFu) + 1u;
-  metaB[c] = vec4u(nid, mt.x, gen | (select(0u, 1u, somaChild) << 31u), cg + 1u);
-  metaB[p].z = (mt.z & 0x80000000u) | gen;
+  let gen = (mt.z & 0x3FFFFFFFu) + 1u;
+  metaB[c] = vec4u(nid, mt.x, gen | (cfate << 30u), cg + 1u);
+  metaB[p].z = (mt.z & 0xC0000000u) | gen;
 }
 
 @compute @workgroup_size(1) fn commit() {
@@ -1258,7 +1272,7 @@ var<workgroup> wst: array<atomic<u32>, 64>;
         atomicAdd(&wst[47u + k], u32(clamp(t[k], 0.0, 1.0) * 1000.0));
       }
       if (t[5] * t[1] > 0.15) { atomicAdd(&wst[59u], 1u); }
-      atomicMax(&wst[60u], mt.z & 0x7FFFFFFFu);
+      atomicMax(&wst[60u], mt.z & 0x3FFFFFFFu);
       atomicAdd(&wst[61u], 1u);
       atomicAdd(&wst[62u], u32(cells[RBODY + i].x * 100.0));
     }
@@ -1367,7 +1381,7 @@ var<workgroup> wst: array<atomic<u32>, 64>;
   outb[INSP + 2u] = idx;
   outb[INSP + 3u] = mt.x;
   outb[INSP + 4u] = mt.y;
-  outb[INSP + 5u] = mt.z & 0x7FFFFFFFu;
+  outb[INSP + 5u] = mt.z & 0x3FFFFFFFu;
   outb[INSP + 6u] = mt.w - 1u;
   outb[INSP + 7u] = atomicLoad(&atom[GREF + mt.w - 1u]);
   outb[INSP + 8u] = bitcast<u32>(pv.x);
@@ -1382,7 +1396,7 @@ var<workgroup> wst: array<atomic<u32>, 64>;
   let bid = bitcast<u32>(cells[RAUX + idx].z);
   outb[INSP + 28u] = bid;
   outb[INSP + 29u] = u32(cellSize(idx));
-  outb[INSP + 30u] = mt.z >> 31u;
+  outb[INSP + 30u] = mt.z >> 30u;
 }
 `;
   }
@@ -1434,9 +1448,20 @@ fn colorOf(mode: u32, gl: bool, ii: u32, body: vec4f, idv: vec4f) -> vec3f {
     // (la «membrana») con el color complementario, más oscuro. Saturados para que no se lave a blanco.
     if (gl) {
       let hb2 = fract(idv.x + (r1 - 0.5) * 0.2);
-      if ((metaB[ii].z >> 31u) == 0u) { c = hsv(hb2, 0.7, 1.0); }
+      if ((metaB[ii].z >> 30u) == 0u) { c = hsv(hb2, 0.7, 1.0); }
       else { c = hsv(fract(hb2 + 0.5), 0.95, 0.38 + 0.3 * rim); }
     }
+  } else if (mode == 6u) {
+    // Tipos celulares: paleta fija por tipo, igual en todos los organismos.
+    if (gl) {
+      let ft = metaB[ii].z >> 30u;
+      // Canales secundarios bajos: aunque se apilen, conservan el tono (no se lavan a blanco).
+      // El germen, atenuado: suele ser mayoría y taparía a los especialistas.
+      if (ft == 0u) { c = vec3f(0.55, 0.3, 0.02); }
+      else if (ft == 1u) { c = vec3f(0.12, 0.32, 1.0); }
+      else if (ft == 2u) { c = vec3f(0.12, 0.9, 0.2); }
+      else { c = vec3f(1.0, 0.1, 0.62); }
+    } else { c = hsv(idv.x, 0.5, 0.45); }
   } else {
     let a = cells[RACT + ii];
     c = vec3f(0.06) + a.x * vec3f(1.0, 0.15, 0.75) + a.y * vec3f(0.1, 0.85, 1.0);
@@ -1690,7 +1715,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(104 * 4);
+      this.uData = new ArrayBuffer(108 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(36 * 4);
@@ -1724,7 +1749,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(104 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(108 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -1951,6 +1976,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[92] = p.quorum || 0; f[93] = p.sigTox || 0; f[94] = p.bodies ? 1 : 0; f[95] = p.bond || 0;
       f[96] = p.gape || 0; f[97] = p.exposure || 0; f[98] = p.gapeCap || 0; f[99] = this.miniMode || 0;
       f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = p.bodyGap || 0;
+      f[104] = p.somaTypes || 1; f[105] = 0; f[106] = 0; f[107] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2367,7 +2393,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           { label: 'Memoria 2', text: f[15].toFixed(2) },
         ];
         if (this.p.bodies) desc.extra.push({ label: 'Organismo', text: `#${u[28]} · ${u[29].toLocaleString('es-ES')} ${u[29] === 1 ? 'célula' : 'células'}` });
-        if (this.p.bodies && this.p.germline) desc.extra.push({ label: 'Tipo', text: u[30] ? 'soma (no se divide)' : 'germen' });
+        if (this.p.bodies && this.p.germline) desc.extra.push({ label: 'Tipo', text: CELL_TYPES[u[30]] || '—' });
       }
       if (this.onInspect) this.onInspect(desc, req);
     }

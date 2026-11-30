@@ -50,6 +50,11 @@
       desc: 'Como «Multicelulares», pero al dividirse la red decide si la hija es soma o germen. El soma no se divide, aguanta mejor los mordiscos, gasta menos y cede su excedente al cuerpo; quien funda un organismo es siempre germen. El germen se pega más al germen (adhesión diferencial) y se agrupa en el centro; los organismos distintos se mantienen separados por un borde. Germen con el color de su organismo, soma con el complementario: busca núcleos rodeados de un anillo de otro color.',
       p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8 },
     },
+    {
+      id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
+      desc: 'Línea germinal con tres oficios de soma: coraza (recibe menos daño), absorbente (toma más nutrientes) y motora (se mueve más rápido y arrastra al organismo). La red de la madre decide el tipo de cada hija. Color: ámbar germen, azul coraza, verde absorbente, magenta motora.',
+      p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3 },
+    },
   ];
 
   const TOOL_HINTS = {
@@ -263,6 +268,7 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  bindRange('somaTypes', 'somaTypes', v => (v === 1 ? '1 · coraza' : v === 2 ? '2 · + absorbente' : '3 · + motora'), v => { engine.p.somaTypes = v; });
   bindRange('somaBonus', 'somaBonus', v => `×${(1 - v).toFixed(2)} daño`, v => { engine.p.somaBonus = v; });
   bindRange('sigTox', 'sigTox', v => (v === 0 ? 'inocua' : (v * 1000).toFixed(1) + ' ‰'), v => { engine.p.sigTox = v; });
 

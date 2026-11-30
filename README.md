@@ -21,14 +21,14 @@ Después abre http://localhost:8765 en Chrome, Edge o Safari 18+. Si el navegado
 | | Motor WebGPU (por defecto) | Motor CPU (respaldo) |
 |---|---|---|
 | Células | hasta 262 mil / 524 mil / 1 millón (mundo 512 / 768 / 1024) | ~3–15 mil |
-| Conducta | red neuronal por genoma (24 → 24 → 11) | 7 genes con pesos fijos |
+| Conducta | red neuronal por genoma (24 → 24 → 14) | 7 genes con pesos fijos |
 | Extras | adhesión, 2 señales químicas, memoria, polaridad, compartir energía, organismos multicelulares, cámara con zoom | — |
 
 ### Modelo neuronal (GPU)
 
 - **Genoma** = cabecera (tono de linaje, dieta, masa de división, velocidad máxima) + pesos de la red en f16. Los clones comparten genoma en un banco de la GPU (8.192 en el mundo 1024). Al dividirse, con un 2 % de probabilidad (× tasa de mutación) la hija recibe una copia mutada.
 - **Entradas (24):** energía, tamaño, nutrientes y su gradiente, cuántas vecinas hay y qué fracción son parientes, dirección media de parientes y de ajenas, señales A y B y su gradiente, daño recibido, 2 memorias, reloj interno, ruido y edad. Las direcciones van en el marco propio de la célula (delante / izquierda).
-- **Salidas (11):** avanzar, girar, adhesión a parientes, ataque, compartir energía, emitir A, emitir B, ganas de dividirse, soltar a la hija (en modo cuerpos) y 2 memorias.
+- **Salidas (14):** avanzar, girar, adhesión a parientes, ataque, compartir energía, emitir A, emitir B, ganas de dividirse, 2 memorias, soltar a la hija (modo cuerpos) y destino de la hija: soma o germen, y qué tipo de soma (línea germinal).
 - **Ingredientes de dinámicas complejas:** la adhesión produce cadenas, membranas y cuerpos; las señales A (corto alcance) y B (largo alcance) dan patrones tipo Turing; la memoria heredada permite diferenciación; la división a lo largo del eje da filamentos; compartir energía permite cooperar; la **defensa en grupo** (cada pariente pegado reduce el mordisco recibido) premia los cuerpos multicelulares.
 - **Genealogía:** cada genoma guarda el tick en que nació y su genoma padre.
 - **Quórum (opcional):** cada célula suelta un poco de señal B. Dentro de una colonia B es máxima en el centro y baja hacia el borde, así que los clones reciben entradas distintas según dónde estén: es información posicional, como un morfógeno. Si además B es tóxica, el centro de las colonias densas cuesta energía.
@@ -58,6 +58,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 | Mutación alta | Evolución rápida e inestable. |
 | Multicelulares | Modo cuerpos con uniones, boca (×2) y refugio de tamaño (100 células): ~70–80 % de las células vive en miles de organismos separados (racimos, rosetas, cuerpos redondos, redes ramificadas) que se reproducen soltando propágulos. Activa el color «Cuerpo». |
 | Línea germinal | Como «Multicelulares», pero la red decide si cada hija es soma (no se divide, recibe un 80 % menos de daño, gasta menos y cede su excedente al cuerpo) o germen. El germen se pega más al germen y se agrupa en el centro; un borde mantiene separados los organismos. Germen con el color de su organismo, soma con el complementario. |
+| Organismos complejos | Línea germinal con tres oficios de soma: coraza (recibe menos daño), absorbente (toma más nutrientes) y motora (más velocidad; arrastra al organismo). Activa el color «Tipos». |
 | Organismos | Quórum con toxicidad leve: colonias con zonas concéntricas (centro y borde con células en otro estado), laberintos tipo Turing y campos punteados. Activa el color «Estado». |
 
 ## Colores
@@ -67,6 +68,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 - **Energía:** de morado (hambrienta) a amarillo (bien alimentada).
 - **Señales:** magenta = emite A, cian = emite B.
 - **Estado:** el color sale del estado de la red de cada célula (memoria y salidas). Los clones de un mismo linaje cambian de color según su posición, así que se ven capas, núcleos, bordes y tipos celulares que en «Linaje» son invisibles.
+- **Tipos:** tipo celular con paleta fija: ámbar tenue germen (suele ser mayoría), azul coraza, verde absorbente, magenta motora.
 - **Cuerpo:** cada organismo con su propio tono dentro del color de su linaje; las células del borde (pocas vecinas del mismo cuerpo) brillan más. Con línea germinal, el germen lleva el color de su organismo y el soma el complementario, más oscuro: un núcleo rodeado de un anillo de otro color.
 
 ## Datos y linajes
@@ -93,6 +95,7 @@ Parámetros experimentales del motor (por defecto apagados; se cambian desde la 
 | `gape`, `gapeCap` | Boca de las depredadoras y refugio de tamaño | 70–95 % multicelular; sin tope, redes gigantes |
 | `exposure` | Las células rodeadas por su cuerpo absorben menos nutrientes | No limita el tamaño (las redes son finas) |
 | `germline`, `somaBonus` | Línea germinal y ventaja del soma (también hay casilla y deslizador) | Ver «Del unicelular al organismo» |
+| `somaTypes` | Oficios del soma: 1 coraza; 2 + absorbente; 3 + motora (también hay deslizador) | Ver «Tipos de soma» |
 | `bodyGap` | Borde entre organismos: células de cuerpos distintos se repelen antes de tocarse | Con 0,8, la mitad de las células en organismos separados y ~3–4 veces más organismos con capas |
 | `germCohesion` | Adhesión extra germen–germen (adhesión diferencial de Steinberg) | Con 1, unas 3 veces más organismos con núcleo de germen y borde de soma; con 2 los organismos se aprietan y la multicelularidad cae |
 | `quorum`, `sigTox` | Emisión basal de B y su toxicidad (también hay deslizadores) | Zonas concéntricas; con `sigTox` > 0,002 la población cae; con cuerpos, la toxicidad favorece a las células sueltas |
@@ -138,7 +141,8 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 3. **Soma que deja de crecer al llegar a su masa de división**, de modo que el excedente queda para el cuerpo: el soma se sostiene en un 13–56 % de las células y aparecen **organismos con un núcleo de germen rodeado de soma** (borde con ≥ 40 puntos más de soma que el centro). Es la condición de Michod: la especialización sólo se selecciona si el soma aumenta la viabilidad del grupo.
 4. **Adhesión diferencial** (`germCohesion` = 1): el germen se pega más al germen, se agrupa en el centro y empuja el soma al borde. Los organismos con núcleo y membrana aparecen unas 3 veces más (media de ~6 a la vez frente a menos de 2), aunque siguen siendo una minoría.
 5. **Borde entre organismos** (`bodyGap` = 0,8): sin él, los organismos se tocan y forman una alfombra en la que no se distingue ninguno. Con un hueco entre cuerpos distintos (una «pared»), en torno a la mitad de las células vive en organismos separados de 20 a 2.000 células y los organismos con núcleo de germen y borde de soma suben a 7–8 a la vez (frente a 0–2,5).
-6. **Tamaño:** la relación de las volvocales (más soma en organismos más grandes) aparece de forma pasajera (22–26 % de soma en organismos de más de 512 células frente a 1–5 % en los pequeños) pero no se mantiene. El resultado varía mucho entre semillas: en algunas un organismo gigante sin soma domina el mundo.
+6. **Tipos de soma** (`somaTypes` = 3, escenario «Organismos complejos»): el soma puede especializarse en coraza, absorbente o motora, y la madre elige el oficio de cada hija. Con un solo oficio, un organismo tiene como mucho 2 tipos celulares (1,3–2 de media). Con tres, la media sube a 1,7–2,9 tipos por organismo: en la mejor semilla, al tick 12.000, 614 organismos combinan 3 tipos, 10 tienen los 4 y el 57 % de las células vive en organismos de 3 o más tipos. El oficio más elegido es el absorbente, luego la coraza; la motora es rara. Varía mucho entre semillas: en unas la complejidad crece con el tiempo y en otras decae.
+7. **Tamaño:** la relación de las volvocales (más soma en organismos más grandes) aparece de forma pasajera (22–26 % de soma en organismos de más de 512 células frente a 1–5 % en los pequeños) pero no se mantiene. El resultado varía mucho entre semillas: en algunas un organismo gigante sin soma domina el mundo.
 
 ## Controles
 

@@ -142,12 +142,18 @@
     for (const mem of members.values()) {
       if (mem.length >= 8) { inMulti += mem.length; nMulti++; sizes.push(mem.length); }
       const c = CLS.findIndex(([a, b]) => mem.length >= a && mem.length <= b);
-      for (const k of mem) { clsSoma[c].n++; clsSoma[c].s += s.meta[alive[k] * 4 + 2] >>> 31; }
+      for (const k of mem) { clsSoma[c].n++; clsSoma[c].s += (s.meta[alive[k] * 4 + 2] >>> 30) ? 1 : 0; }
     }
     sizes.sort((a, b) => a - b);
     let rings = 0, inNucRings = 0, inGL = 0, nGL = 0, somaAll = 0;
     const gl = [];
-    for (let k = 0; k < n; k++) somaAll += s.meta[alive[k] * 4 + 2] >>> 31;
+    // Tipos celulares (2 bits altos de la generación): 0 germen, 1 coraza, 2 absorbente, 3 motora.
+    const fateAll = [0, 0, 0, 0];
+    for (let k = 0; k < n; k++) { const f = s.meta[alive[k] * 4 + 2] >>> 30; fateAll[f]++; somaAll += f ? 1 : 0; }
+    // Complejidad: cuántos tipos conviven en cada organismo de ≥ minN células (cada tipo con ≥ 5 % y ≥ 2 células).
+    const typeHist = [0, 0, 0, 0, 0];
+    let typeSum = 0, typeOrgs = 0, inTri = 0;
+    const fateRim = [0, 0, 0, 0], fateRimN = [0, 0, 0, 0];
     const nucRings = [];
     const orgs = [];
     const featCount = {};
@@ -195,6 +201,7 @@
       const bord = FEATS.map(acc), intr = FEATS.map(acc);
       const zones = [FEATS.map(acc), FEATS.map(acc), FEATS.map(acc)];
       let nBord = 0, nInt = 0, sB = 0, sI = 0, sC = 0, nC = 0;
+      const fcount = [0, 0, 0, 0];
       const R2 = o.neigh * o.neigh;
       mem.forEach((k, q) => {
         let vx = 0, vy = 0, vl = 0, c = 0;
@@ -216,7 +223,10 @@
           if (isI) add(intr[f], v);
           add(zones[z][f], v);
         });
-        const so = s.meta[i * 4 + 2] >>> 31;
+        const fa = s.meta[i * 4 + 2] >>> 30, so = fa ? 1 : 0;
+        fcount[fa]++;
+        if (isB) fateRim[fa]++;
+        if (isB || isI) fateRimN[fa]++;
         if (isB) { nBord++; sB += so; }
         if (isI) { nInt++; sI += so; }
         if (rho < 0.4) { nC++; sC += so; }
@@ -240,6 +250,9 @@
       const sCM = sepMulti(zones[0], zones[1], true), sMR = sepMulti(zones[1], zones[2], true);
       const organism = elong > 0.4 && nBord >= 8 && nInt >= 8 && Math.max(D, Dm / 1.6) >= o.minD;
       const layered = organism && Math.min(sCM, sMR) > o.minLayer * 1.6;
+      const nT = fcount.filter(c => c >= 2 && c >= 0.05 * mem.length).length;
+      typeHist[nT]++; typeSum += nT; typeOrgs++;
+      if (nT >= 3) inTri += mem.length;
       // Línea germinal con forma de célula: borde de soma («membrana») y centro de germen («núcleo»).
       if (nBord >= 5 && nC >= 5 && sB + sI > 0) {
         const fb = sB / nBord, fc = sC / nC;
@@ -271,7 +284,10 @@
       somaBySize: CLS.map(([a, b], k) => `${a}${b === a ? '' : b > 1e8 ? '+' : '-' + b}:${clsSoma[k].n ? (clsSoma[k].s / clsSoma[k].n).toFixed(2) : '–'}(${clsSoma[k].n})`).join(' '), medSize: sizes.length ? sizes[sizes.length >> 1] : 0,
       orgs: orgs.length, layered: orgs.filter(g => g.layered).length,
       fOrg: +fOrg.toFixed(3), fLayered: +fLay.toFixed(3), meanD: +meanD.toFixed(2),
-      fSoma: +(n ? somaAll / n : 0).toFixed(3), nGL, fGL: +(n ? inGL / n : 0).toFixed(3), gltop: gl.sort((a, b) => b.n - a.n).slice(0, 6),
+      fSoma: +(n ? somaAll / n : 0).toFixed(3), nGL,
+      fates: fateAll.map(v => +(n ? v / n : 0).toFixed(3)),
+      typesPerOrg: +(typeOrgs ? typeSum / typeOrgs : 0).toFixed(2), typeHist, f3types: +(n ? inTri / n : 0).toFixed(3),
+      rimShare: fateRim.map((v, k) => (fateRimN[k] ? +(v / fateRimN[k]).toFixed(2) : null)), fGL: +(n ? inGL / n : 0).toFixed(3), gltop: gl.sort((a, b) => b.n - a.n).slice(0, 6),
       rings, nucRings: nucRings.length, fNucRings: +(n ? inNucRings / n : 0).toFixed(3),
       score: +(fOrg * Math.min(meanD, 4) + 2 * fLay + 2 * (n ? inNucRings / n : 0)).toFixed(3),
       feats: featCount, top: orgs.slice(0, 6), dbg: o.dbg, rtop: nucRings.sort((a, b) => b.n - a.n).slice(0, 6),
@@ -360,7 +376,7 @@
     }).catch(err => { lab.status = 'error ' + err.message; });
     return lab.status;
   }
-  const row = r => `${r.tick} n${r.n} multi${r.fMulti}(${r.nMulti}, med ${r.medSize}) fB${r.fBodies} big${r.biggest} soma${r.fSoma} germOrg${r.nGL}(${r.fGL}) orgs${r.orgs} fOrg${r.fOrg} lay${r.layered}`;
+  const row = r => `${r.tick} n${r.n} multi${r.fMulti} sep${r.fBodies} tipos[g,c,a,m]=${r.fates} tipos/org=${r.typesPerOrg} hist=${r.typeHist} capas=${r.nGL} borde%=${r.rimShare}`;
 
   function look(org, zoom) {
     const e = root.FSimApp.engine;

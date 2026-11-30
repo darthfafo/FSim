@@ -12,7 +12,7 @@ timeline
   30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
   30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
   30 nov, tarde : Online : Núcleos más claros
-  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida
+  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio
 ```
 
 ## Índice
@@ -31,9 +31,10 @@ timeline
 12. [Núcleos más frecuentes y más visibles](#12-núcleos-más-frecuentes-y-más-visibles)
 13. [Tipos de soma](#13-tipos-de-soma)
 14. [Funciones abiertas, ciclo de vida y el lugar de cada tipo](#14-funciones-abiertas-ciclo-de-vida-y-el-lugar-de-cada-tipo)
-15. [Lo que aprendimos: principios](#15-lo-que-aprendimos-principios)
-16. [Trampas y errores](#16-trampas-y-errores)
-17. [Estado actual y próximos pasos](#17-estado-actual-y-próximos-pasos)
+15. [Organismos más cohesivos: cada tipo en su sitio](#15-organismos-más-cohesivos-cada-tipo-en-su-sitio)
+16. [Lo que aprendimos: principios](#16-lo-que-aprendimos-principios)
+17. [Trampas y errores](#17-trampas-y-errores)
+18. [Estado actual y próximos pasos](#18-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -274,7 +275,35 @@ Ninguno produjo capas ni organelas medibles. El soma queda apenas más en el bor
 
 ![FSim en el celular](docs/bitacora/20-celular.jpg)
 
-## 15. Lo que aprendimos: principios
+## 15. Organismos más cohesivos: cada tipo en su sitio
+
+*30 de noviembre, noche.*
+
+**El diagnóstico:** ¿por qué los organismos no crecen?
+- **Se parten:** por identificador hay organismos de 8.766 células, pero sus trozos conectados no pasan de 250–600. Como el tamaño adulto se mide por trozo, ninguno lo alcanza.
+- **Se los comen:** el 72 % de las muertes son mordiscos, con un 57 % de depredadoras.
+
+**Lo que no agrandó los organismos** (la mediana siguió en 10–20 células):
+- impedir que la red suelte hijas antes del tamaño adulto (ciclo de vida determinado, como *Volvox*);
+- subir el tamaño adulto mínimo a 60 o a 150;
+- quitar la mutación o el borde entre cuerpos;
+- bajar la depredación, que además devuelve la ventaja a las células sueltas.
+
+**Lo que sí funcionó:** con **adhesión 3 y uniones 0,9**, que cada tipo busque su profundidad según su función **coloca a cada tipo en su sitio**, con el germen dentro y el soma hacia el borde.
+
+| Orden por función | Soma frente a germen (radio normalizado) | Células en organismos |
+|---|---|---|
+| 0 | +0,015 / −0,059 (sin sitio) | 32–50 % |
+| **1** | **+0,22 / +0,19** | 21–28 % |
+| 2 | +0,13 / +0,06 (demasiado fuerte) | 18–28 % |
+
+En pantalla aparecen **anillos cerrados de soma**, protección (azul) y absorción (verde), como una membrana, junto a racimos de germen. El escenario «Organismos complejos» usa ahora esta combinación.
+
+![Un anillo cerrado de soma (azul y verde) junto a germen ámbar](docs/bitacora/21-anillo-de-soma.jpg)
+
+**Lo que sigue pendiente:** organismos grandes y redondos con interior. Con adhesión fuerte, algunos se compactan de más: 262 células en un radio de 3,4, apiladas.
+
+## 16. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -285,13 +314,14 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Convexidad de Michod | La especialización compensa si el soma aumenta la viabilidad del grupo | **Sí.** El soma sólo persistió cuando cedía su excedente y dejaba de crecer |
 | Secuestro de la línea germinal (Weismann, Buss) | Sólo el germen pasa a la descendencia | Implementado; quien funda un organismo es germen |
 | Adhesión diferencial (Steinberg) | Las células más cohesivas quedan dentro | **En parte.** La cohesión del germen triplica los núcleos; la cohesión por tipo no ordenó |
+| Clasificación activa por tipo (*Dictyostelium*) | Cada tipo migra a su sitio | **Sí, con tejido cohesivo** (adhesión 3, uniones 0,9): soma fuera, germen dentro |
 | Información posicional (Wolpert, Turing) | Un gradiente da a cada célula su «dirección» | **Sí**, como zonas concéntricas y laberintos con la señal de quórum |
 | Tamaño y complejidad (Bell y Mooers, volvocales) | Más tipos celulares en organismos más grandes | **Pasajero.** Aparece y se desvanece |
 | Atractores de redes de regulación (Kauffman) | Cada tipo celular es un estado estable de la misma red | La memoria recurrente lo permite; el color «Estado» lo muestra |
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 16. Trampas y errores
+## 17. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -303,8 +333,9 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Medidas de rendimiento ruidosas | El panel oculto hacía variar la GPU | Comparar configuraciones alternándolas |
 | Soma gigante | Discos enormes que no se dividen | El soma deja de crecer en su masa de división |
 | Fórmula de orden por tipo mal planteada | Todas las células empujaban hacia dentro | Profundidad objetivo por función |
+| Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Pendiente: tratar los trozos como organismos nuevos (fragmentación) |
 
-## 17. Estado actual y próximos pasos
+## 18. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 10 escenarios, desde «Equilibrado» hasta «Organismos complejos»;
@@ -312,10 +343,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - un panel de datos, un minimapa y una interfaz para el celular;
 - un laboratorio para repetir cada experimento.
 
-**Lo pendiente** es que cada tipo celular ocupe su sitio y que se formen organelas. Para eso los organismos necesitan **interior**: ser más grandes y compactos que las 13–16 células actuales.
+**Lo conseguido en el último tramo:** con tejido cohesivo, cada tipo ya ocupa su sitio (germen dentro, soma fuera), y aparecen anillos de soma como membranas.
+
+**Lo pendiente:** organismos más grandes que no se partan ni se apilen, y organelas (dominios del mismo tipo).
 
 **Ideas para el siguiente tramo:**
-- organismos que no se rompan antes de su tamaño adulto (menos recambio y uniones más fuertes dentro del cuerpo);
+- tratar los trozos de un organismo como organismos nuevos (reproducción por fragmentación), para que el tamaño adulto se mida bien;
+- una rigidez mayor solo entre células del mismo cuerpo, para que la adhesión fuerte no las apile;
 - una entrada explícita de «profundidad» para la red, de modo que el destino de cada hija dependa de dónde nace, como en un embrión;
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.
 

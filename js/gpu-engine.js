@@ -1075,7 +1075,9 @@ fn mutateGenome(src: u32, dst: u32) {
   // las hijas de su germen se sueltan y fundan organismos nuevos (como los gonidios de Volvox).
   let adult = P.adultMin + 300.0 / (1.0 + exp(-gene(pg, 13u)));
   let grown = P.lifeCycle > 0.5 && P.germline > 0.5 && psz >= adult;
-  let newBody = P.bodies > 0.5 && (pd.x > 0.0 || cg != pg || grown);
+  // Con ciclo de vida, el organismo sólo se reproduce al ser adulto: la red ya no suelta hijas antes.
+  let early = pd.x > 0.0 && !(P.lifeCycle > 0.5 && P.germline > 0.5);
+  let newBody = P.bodies > 0.5 && (early || cg != pg || grown);
   let cb = select(pa.z, bitcast<f32>(nid), newBody);
   // Línea germinal: la madre decide si la hija es soma; quien funda un cuerpo es siempre germen.
   let cfate = select(0u, u32(clamp(round(pd.y), 0.0, 3.0)), P.germline > 0.5 && P.bodies > 0.5 && pd.y > 0.5 && !newBody);

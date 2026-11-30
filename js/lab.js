@@ -1,0 +1,372 @@
+// Laboratorio de búsqueda de parámetros (herramienta de desarrollo, no la carga la página).
+// Cargarlo desde la consola con el motor WebGPU en marcha:
+//   const s = document.createElement('script'); s.src = 'js/lab.js'; document.body.append(s);
+// y después, por ejemplo:
+//   await FSimLab.trial({ groupDefense: 1.2 }, { seed: 3, ticks: 12000 })
+//   FSimLab.search([['base', {}], ['adh', { adhesion: 0.6 }]], { seeds: [1, 2] })  // en segundo plano
+//
+// Métrica de «organismos»: componentes conexas de parientes en contacto (cuerpos) que son
+// compactos y cuyo borde se comporta distinto del interior (diferenciación). Si además el
+// centro difiere de la zona intermedia, el cuerpo tiene tres capas: membrana, citoplasma y núcleo.
+(function (root) {
+  'use strict';
+
+  const REG = { A: 0, BODY: 2, ST: 3, OUT: 4, ACT: 5, ID: 6, AUX: 7 };
+  // Rasgos de conducta comparados entre borde e interior (región, componente).
+  const FEATS = [
+    ['adhesión', 'OUT', 0], ['ataque', 'OUT', 1], ['compartir', 'OUT', 2], ['dividirse', 'OUT', 3],
+    ['señal A', 'ACT', 0], ['señal B', 'ACT', 1], ['empuje', 'ACT', 2],
+    ['memoria 0', 'ST', 0], ['memoria 1', 'ST', 1], ['densidad', 'DENS', 0],
+  ];
+
+  async function snapshot(e) {
+    const dev = e.device, L = e.L, B = e.buffers, MAX = L.MAX;
+    while (e.inFlight) await dev.queue.onSubmittedWorkDone();
+    const keys = Object.keys(REG);
+    const rbytes = MAX * 16;
+    const rb = dev.createBuffer({ size: rbytes * (keys.length + 1), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const enc = dev.createCommandEncoder();
+    keys.forEach((k, j) => enc.copyBufferToBuffer(B.cells, REG[k] * rbytes, rb, j * rbytes, rbytes));
+    enc.copyBufferToBuffer(B.meta, 0, rb, keys.length * rbytes, rbytes);
+    dev.queue.submit([enc.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const buf = rb.getMappedRange().slice(0);
+    rb.unmap();
+    rb.destroy();
+    const s = { MAX, W: L.W, tick: e.tick, kinDist: e.p.kinDist };
+    keys.forEach((k, j) => { s[k] = new Float32Array(buf, j * rbytes, MAX * 4); });
+    s.meta = new Uint32Array(buf, keys.length * rbytes, MAX * 4);
+    return s;
+  }
+
+  function cohen(a, b) {
+    if (a.n < 3 || b.n < 3) return 0;
+    const ma = a.s / a.n, mb = b.s / b.n;
+    const va = Math.max(a.q / a.n - ma * ma, 0), vb = Math.max(b.q / b.n - mb * mb, 0);
+    return (ma - mb) / Math.sqrt((va + vb) / 2 + 0.004);
+  }
+  // Separación multivariante entre dos grupos: raíz de la suma de d² de Cohen por rasgo.
+  function sepMulti(A, B, skipDens) {
+    let t = 0;
+    for (let f = 0; f < A.length; f++) {
+      if (skipDens && FEATS[f][1] === 'DENS') continue;
+      const d = cohen(A[f], B[f]);
+      t += d * d;
+    }
+    return Math.sqrt(t);
+  }
+  const acc = () => ({ n: 0, s: 0, q: 0 });
+  const add = (a, v) => { a.n++; a.s += v; a.q += v * v; };
+
+  function analyze(s, o) {
+    o = Object.assign({ minN: 30, maxN: 6000, link: 1.3, neigh: 4.2, minD: 1.2, minLayer: 0.8 }, o);
+    const { MAX, W } = s;
+    const alive = [];
+    for (let i = 0; i < MAX; i++) if (s.meta[i * 4 + 3]) alive.push(i);
+    const n = alive.length;
+    const X = new Float32Array(n), Y = new Float32Array(n), Rr = new Float32Array(n), H = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const i = alive[k];
+      X[k] = s.A[i * 4]; Y[k] = s.A[i * 4 + 1];
+      Rr[k] = 0.55 * Math.sqrt(Math.max(s.BODY[i * 4], 0.1));
+      H[k] = s.ID[i * 4];
+    }
+    const nb = Math.max(1, Math.floor(W / Math.max(4.6, o.neigh + 0.1))), cw = W / nb;
+    const head = new Int32Array(nb * nb).fill(-1), next = new Int32Array(n), cellOf = new Int32Array(n);
+    for (let k = 0; k < n; k++) {
+      const b = (Math.min(nb - 1, Math.floor(Y[k] / cw)) * nb) + Math.min(nb - 1, Math.floor(X[k] / cw));
+      cellOf[k] = b; next[k] = head[b]; head[b] = k;
+    }
+    const half = W / 2;
+    const wrap = d => (d > half ? d - W : d < -half ? d + W : d);
+    const hueD = (a, b) => { const d = Math.abs(a - b); return d > 0.5 ? 1 - d : d; };
+    const forNeighbors = (k, fn) => {
+      const b = cellOf[k], bx = b % nb, by = (b / nb) | 0;
+      for (let oy = -1; oy <= 1; oy++) {
+        const yy = (by + oy + nb) % nb;
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let j = head[yy * nb + (bx + ox + nb) % nb]; j >= 0; j = next[j]) if (j !== k) fn(j);
+        }
+      }
+    };
+
+    // Cuerpos: parientes en contacto, o el identificador de cuerpo del motor (byBody).
+    const par = new Int32Array(n);
+    for (let k = 0; k < n; k++) par[k] = k;
+    const find = k => { while (par[k] !== k) { par[k] = par[par[k]]; k = par[k]; } return k; };
+    // byBody: mismo identificador de cuerpo y en contacto (los fragmentos sueltos cuentan aparte).
+    const AU = new Uint32Array(s.AUX.buffer, s.AUX.byteOffset, s.AUX.length);
+    const same = o.byBody
+      ? (k, j) => AU[alive[k] * 4 + 2] === AU[alive[j] * 4 + 2]
+      : (k, j) => hueD(H[k], H[j]) < s.kinDist;
+    for (let k = 0; k < n; k++) {
+      forNeighbors(k, j => {
+        if (j < k) return;
+        const dx = wrap(X[j] - X[k]), dy = wrap(Y[j] - Y[k]);
+        const lr = o.link * (Rr[k] + Rr[j]);
+        if (dx * dx + dy * dy < lr * lr && same(k, j)) {
+          const a = find(k), c = find(j);
+          if (a !== c) par[a] = c;
+        }
+      });
+    }
+    const members = new Map();
+    for (let k = 0; k < n; k++) {
+      const r = find(k);
+      let m = members.get(r);
+      if (!m) members.set(r, (m = []));
+      m.push(k);
+    }
+    const root_ = new Int32Array(n);
+    for (let k = 0; k < n; k++) root_[k] = find(k);
+
+    // Células de cualquier cuerpo a menos de R de un punto (para buscar núcleos ajenos).
+    const within = (px, py, R, fn) => {
+      const span = Math.ceil(R / cw);
+      const bx = Math.min(nb - 1, Math.floor(px / cw)), by = Math.min(nb - 1, Math.floor(py / cw));
+      for (let oy = -span; oy <= span; oy++) {
+        const yy = (by + oy + nb * 4) % nb;
+        for (let ox = -span; ox <= span; ox++) {
+          for (let j = head[yy * nb + (bx + ox + nb * 4) % nb]; j >= 0; j = next[j]) {
+            const dx = wrap(X[j] - px), dy = wrap(Y[j] - py);
+            if (dx * dx + dy * dy < R * R) fn(j);
+          }
+        }
+      }
+    };
+    let inBodies = 0, nBodies = 0, inSmall = 0, inHuge = 0, biggest = 0, inMulti = 0, nMulti = 0;
+    const sizes = [];
+    // Fracción de soma según el tamaño del organismo (¿los grandes se especializan más?).
+    const CLS = [[1, 1], [2, 7], [8, 31], [32, 127], [128, 511], [512, 1e9]];
+    const clsSoma = CLS.map(() => ({ n: 0, s: 0 }));
+    for (const mem of members.values()) {
+      if (mem.length >= 8) { inMulti += mem.length; nMulti++; sizes.push(mem.length); }
+      const c = CLS.findIndex(([a, b]) => mem.length >= a && mem.length <= b);
+      for (const k of mem) { clsSoma[c].n++; clsSoma[c].s += s.meta[alive[k] * 4 + 2] >>> 31; }
+    }
+    sizes.sort((a, b) => a - b);
+    let rings = 0, inNucRings = 0, inGL = 0, nGL = 0, somaAll = 0;
+    const gl = [];
+    for (let k = 0; k < n; k++) somaAll += s.meta[alive[k] * 4 + 2] >>> 31;
+    const nucRings = [];
+    const orgs = [];
+    const featCount = {};
+    for (const [r, mem] of members) {
+      biggest = Math.max(biggest, mem.length);
+      if (mem.length < o.minN) { inSmall += mem.length; continue; }
+      if (mem.length > o.maxN) { inHuge += mem.length; continue; }
+      nBodies++; inBodies += mem.length;
+      // Centro (media circular) y posiciones relativas.
+      let sx = 0, sy = 0, cx2 = 0, cy2 = 0;
+      for (const k of mem) {
+        const ax = (X[k] / W) * 2 * Math.PI, ay = (Y[k] / W) * 2 * Math.PI;
+        sx += Math.cos(ax); sy += Math.sin(ax); cx2 += Math.cos(ay); cy2 += Math.sin(ay);
+      }
+      const cx = ((Math.atan2(sy, sx) / (2 * Math.PI)) * W + W) % W;
+      const cy = ((Math.atan2(cy2, cx2) / (2 * Math.PI)) * W + W) % W;
+      let xx = 0, yy = 0, xy = 0;
+      const rad = new Float32Array(mem.length);
+      mem.forEach((k, q) => {
+        const dx = wrap(X[k] - cx), dy = wrap(Y[k] - cy);
+        xx += dx * dx; yy += dy * dy; xy += dx * dy;
+        rad[q] = Math.hypot(dx, dy);
+      });
+      xx /= mem.length; yy /= mem.length; xy /= mem.length;
+      const tr = xx + yy, det = xx * yy - xy * xy;
+      const disc = Math.sqrt(Math.max(tr * tr / 4 - det, 0));
+      const elong = Math.sqrt(Math.max(tr / 2 - disc, 0) / Math.max(tr / 2 + disc, 1e-9));
+      const sorted = Array.from(rad).sort((a, b) => a - b);
+      const r90 = sorted[Math.floor(sorted.length * 0.9)] || 1;
+
+      // Anillo hueco con otro linaje dentro: «membrana» de un linaje y «núcleo» de otro.
+      const ownInner = sorted.filter(v => v < 0.35 * r90).length / mem.length;
+      if (ownInner < 0.03 && elong > 0.45 && r90 > 3) {
+        rings++;
+        let foreign = 0;
+        const roots = new Map();
+        within(cx, cy, 0.5 * r90, j => { if (root_[j] !== r) { foreign++; roots.set(root_[j], (roots.get(root_[j]) || 0) + 1); } });
+        if (foreign >= 4) {
+          inNucRings += mem.length + foreign;
+          nucRings.push({ cx: +cx.toFixed(1), cy: +cy.toFixed(1), n: mem.length, inside: foreign, kinds: roots.size, r90: +r90.toFixed(1), elong: +elong.toFixed(2) });
+        }
+      }
+
+      // Borde / interior por asimetría del vecindario dentro del cuerpo.
+      const bord = FEATS.map(acc), intr = FEATS.map(acc);
+      const zones = [FEATS.map(acc), FEATS.map(acc), FEATS.map(acc)];
+      let nBord = 0, nInt = 0, sB = 0, sI = 0, sC = 0, nC = 0;
+      const R2 = o.neigh * o.neigh;
+      mem.forEach((k, q) => {
+        let vx = 0, vy = 0, vl = 0, c = 0;
+        forNeighbors(k, j => {
+          if (root_[j] !== r) return;
+          const dx = wrap(X[j] - X[k]), dy = wrap(Y[j] - Y[k]);
+          const d2 = dx * dx + dy * dy;
+          if (d2 > R2) return;
+          vx += dx; vy += dy; vl += Math.sqrt(d2); c++;
+        });
+        const asym = Math.hypot(vx, vy) / (vl + 1e-6);
+        const i = alive[k];
+        const isB = asym > 0.45 || c <= 2, isI = asym < 0.2 && c >= 5;
+        const rho = rad[q] / r90;
+        const z = rho < 0.4 ? 0 : rho < 0.75 ? 1 : 2;
+        FEATS.forEach(([, reg, comp], f) => {
+          const v = reg === 'DENS' ? c / 8 : s[reg][i * 4 + comp];
+          if (isB) add(bord[f], v);
+          if (isI) add(intr[f], v);
+          add(zones[z][f], v);
+        });
+        const so = s.meta[i * 4 + 2] >>> 31;
+        if (isB) { nBord++; sB += so; }
+        if (isI) { nInt++; sI += so; }
+        if (rho < 0.4) { nC++; sC += so; }
+      });
+      // Diferenciación borde/interior: sólo rasgos de conducta (la densidad ya define el borde).
+      let D = 0, best = 0, sign = 0;
+      FEATS.forEach(([, reg], f) => {
+        if (reg === 'DENS') return;
+        const d = cohen(bord[f], intr[f]);
+        if (Math.abs(d) > D) { D = Math.abs(d); best = f; sign = Math.sign(d); }
+      });
+      // Capas: el rasgo (o la densidad) que mejor separa centro / zona media / borde.
+      let lay = 0, layF = best, dCM = 0, dMR = 0;
+      FEATS.forEach((_, f) => {
+        const a = cohen(zones[0][f], zones[1][f]), b = cohen(zones[1][f], zones[2][f]);
+        const l = Math.min(Math.abs(a), Math.abs(b));
+        if (l > lay) { lay = l; layF = f; dCM = a; dMR = b; }
+      });
+      // Versión multivariante (lo que se ve en el modo «Estado»): conducta completa por zona.
+      const Dm = sepMulti(bord, intr, true);
+      const sCM = sepMulti(zones[0], zones[1], true), sMR = sepMulti(zones[1], zones[2], true);
+      const organism = elong > 0.4 && nBord >= 8 && nInt >= 8 && Math.max(D, Dm / 1.6) >= o.minD;
+      const layered = organism && Math.min(sCM, sMR) > o.minLayer * 1.6;
+      // Línea germinal con forma de célula: borde de soma («membrana») y centro de germen («núcleo»).
+      if (nBord >= 5 && nC >= 5 && sB + sI > 0) {
+        const fb = sB / nBord, fc = sC / nC;
+        if (fb - fc >= 0.4) { nGL++; inGL += mem.length; gl.push({ cx: +cx.toFixed(1), cy: +cy.toFixed(1), n: mem.length, somaBorde: +fb.toFixed(2), somaCentro: +fc.toFixed(2) }); }
+      }
+      if (o.debug && mem.length >= o.debug) {
+        (o.dbg = o.dbg || []).push({ n: mem.length, elong: +elong.toFixed(2), r90: +r90.toFixed(1), nBord, nInt, D: +D.toFixed(2), Dm: +Dm.toFixed(2), sCM: +sCM.toFixed(2), sMR: +sMR.toFixed(2), cx: +cx.toFixed(0), cy: +cy.toFixed(0) });
+      }
+      if (organism) {
+        featCount[FEATS[best][0]] = (featCount[FEATS[best][0]] || 0) + mem.length;
+        const i0 = alive[mem[0]];
+        orgs.push({
+          cx: +cx.toFixed(1), cy: +cy.toFixed(1), n: mem.length, genome: s.meta[i0 * 4 + 3] - 1,
+          D: +D.toFixed(2), Dm: +Dm.toFixed(2), sCM: +sCM.toFixed(2), sMR: +sMR.toFixed(2), feat: FEATS[best][0], borderHigher: sign > 0,
+          elong: +elong.toFixed(2), r90: +r90.toFixed(1), nBord, nInt,
+          layerFeat: FEATS[layF][0], dCM: +dCM.toFixed(2), dMR: +dMR.toFixed(2), layered,
+        });
+      }
+    }
+    orgs.sort((a, b) => b.n * b.D - a.n * a.D);
+    const inOrg = orgs.reduce((a, g) => a + g.n, 0);
+    const inLayered = orgs.reduce((a, g) => a + (g.layered ? g.n : 0), 0);
+    const meanD = inOrg ? orgs.reduce((a, g) => a + g.n * g.D, 0) / inOrg : 0;
+    const fOrg = n ? inOrg / n : 0, fLay = n ? inLayered / n : 0;
+    return {
+      tick: s.tick, n, bodies: nBodies, fBodies: +(n ? inBodies / n : 0).toFixed(3),
+      fSmall: +(n ? inSmall / n : 0).toFixed(3), fHuge: +(n ? inHuge / n : 0).toFixed(3), biggest,
+      fMulti: +(n ? inMulti / n : 0).toFixed(3), nMulti,
+      somaBySize: CLS.map(([a, b], k) => `${a}${b === a ? '' : b > 1e8 ? '+' : '-' + b}:${clsSoma[k].n ? (clsSoma[k].s / clsSoma[k].n).toFixed(2) : '–'}(${clsSoma[k].n})`).join(' '), medSize: sizes.length ? sizes[sizes.length >> 1] : 0,
+      orgs: orgs.length, layered: orgs.filter(g => g.layered).length,
+      fOrg: +fOrg.toFixed(3), fLayered: +fLay.toFixed(3), meanD: +meanD.toFixed(2),
+      fSoma: +(n ? somaAll / n : 0).toFixed(3), nGL, fGL: +(n ? inGL / n : 0).toFixed(3), gltop: gl.sort((a, b) => b.n - a.n).slice(0, 6),
+      rings, nucRings: nucRings.length, fNucRings: +(n ? inNucRings / n : 0).toFixed(3),
+      score: +(fOrg * Math.min(meanD, 4) + 2 * fLay + 2 * (n ? inNucRings / n : 0)).toFixed(3),
+      feats: featCount, top: orgs.slice(0, 6), dbg: o.dbg, rtop: nucRings.sort((a, b) => b.n - a.n).slice(0, 6),
+    };
+  }
+
+  async function trial(cfg, opt) {
+    opt = Object.assign({ seed: 1, size: 512, ticks: 12000, every: 3000, founders: 60, chunk: 32 }, opt);
+    const A = root.FSimApp, e = A.engine;
+    A.state.running = false;
+    while (e.inFlight) await e.device.queue.onSubmittedWorkDone();
+    if (e.p.worldSize !== opt.size) await e.configure(opt.size);
+    e.p = Object.assign({}, root.FSimGPU.GPU_DEFAULTS, { worldSize: opt.size, founders: opt.founders }, cfg);
+    A.reset(opt.seed);
+    const rows = [];
+    const t0 = performance.now();
+    for (let t = 0; t < opt.ticks; t += opt.every) {
+      await e.runTicks(Math.min(opt.every, opt.ticks - t), opt.chunk);
+      const r = analyze(await snapshot(e), opt.metric);
+      r.ms = Math.round(performance.now() - t0);
+      rows.push(r);
+      if (lab.onRow) lab.onRow(r);
+      if (lab.stop) break;
+    }
+    return rows;
+  }
+
+  // Resumen de una prueba: media de las últimas mitades (la estructura debe mantenerse, no ser un destello).
+  function summarize(rows) {
+    const tail = rows.slice(Math.floor(rows.length / 2));
+    const m = k => tail.reduce((a, r) => a + r[k], 0) / Math.max(tail.length, 1);
+    return { score: +m('score').toFixed(3), fOrg: +m('fOrg').toFixed(3), fLayered: +m('fLayered').toFixed(3), fNuc: +m('fNucRings').toFixed(3), fSoma: +m('fSoma').toFixed(3), fGL: +m('fGL').toFixed(3), fMulti: +m('fMulti').toFixed(3), rings: +m('rings').toFixed(1), fBodies: +m('fBodies').toFixed(3), orgs: +m('orgs').toFixed(1), n: Math.round(m('n')) };
+  }
+
+  // Corre en segundo plano; el progreso queda en FSimLab.status y FSimLab.results.
+  function search(list, opt) {
+    opt = Object.assign({ seeds: [1] }, opt);
+    lab.stop = false;
+    lab.results = lab.results || [];
+    const total = list.length * opt.seeds.length;
+    let done = 0;
+    lab.status = `0/${total}`;
+    lab.running = (async () => {
+      for (const [name, cfg] of list) {
+        for (const seed of opt.seeds) {
+          if (lab.stop) break;
+          const t0 = performance.now();
+          lab.status = `${done}/${total} · ${name} s${seed}`;
+          const rows = await trial(cfg, Object.assign({}, opt, { seed }));
+          const sum = summarize(rows);
+          lab.results.push({ name, seed, cfg, sum, last: rows[rows.length - 1], rows, sec: Math.round((performance.now() - t0) / 1000) });
+          done++;
+        }
+      }
+      lab.status = `hecho ${done}/${total}`;
+    })().catch(err => { lab.status = 'error: ' + err.message; console.error(err); });
+    return lab.status;
+  }
+
+  // Tabla compacta de resultados agregados por nombre (media de semillas).
+  function table() {
+    const by = new Map();
+    for (const r of lab.results || []) {
+      const g = by.get(r.name) || { name: r.name, k: 0, score: 0, fOrg: 0, fLayered: 0, n: 0, seeds: [] };
+      g.k++; g.score += r.sum.score; g.fOrg += r.sum.fOrg; g.fLayered += r.sum.fLayered; g.n += r.sum.n;
+      g.seeds.push(r.sum.score);
+      by.set(r.name, g);
+    }
+    return [...by.values()].map(g => ({
+      name: g.name, score: +(g.score / g.k).toFixed(3), fOrg: +(g.fOrg / g.k).toFixed(3),
+      fLayered: +(g.fLayered / g.k).toFixed(3), n: Math.round(g.n / g.k), seeds: g.seeds.join(' '),
+    })).sort((a, b) => b.score - a.score);
+  }
+
+  // Una prueba en segundo plano; al acabar deja el mundo a la vista con el modo de color pedido.
+  function go(cfg, opt) {
+    opt = Object.assign({ size: 512, founders: 60, ticks: 6000, every: 2000, mode: cfg.bodies ? 'body' : 'state' }, opt);
+    opt.metric = Object.assign({ minN: 20, maxN: 50000, byBody: !!cfg.bodies }, opt.metric);
+    lab.status = 'corriendo';
+    trial(cfg, opt).then(rows => {
+      lab.lastRows = rows; lab.status = 'listo';
+      const e = root.FSimApp.engine;
+      const r = document.querySelector(`input[name="color"][value="${opt.mode}"]`);
+      if (r) r.click();
+      e.view.zoom = 1; e.view.cx = e.L.W / 2; e.view.cy = e.L.W / 2;
+    }).catch(err => { lab.status = 'error ' + err.message; });
+    return lab.status;
+  }
+  const row = r => `${r.tick} n${r.n} multi${r.fMulti}(${r.nMulti}, med ${r.medSize}) fB${r.fBodies} big${r.biggest} soma${r.fSoma} germOrg${r.nGL}(${r.fGL}) orgs${r.orgs} fOrg${r.fOrg} lay${r.layered}`;
+
+  function look(org, zoom) {
+    const e = root.FSimApp.engine;
+    e.view.cx = org.cx; e.view.cy = org.cy; e.view.zoom = zoom || 12; e.view.follow = false;
+  }
+
+  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, FEATS, results: [], status: '' };
+  root.FSimLab = lab;
+})(window);

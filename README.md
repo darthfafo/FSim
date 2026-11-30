@@ -1,0 +1,199 @@
+# FSim · vida unicelular
+
+Visualizador en el navegador de una simulación de vida unicelular: hasta un millón de células (puntos) que se alimentan, crecen, se dividen con mutación, se depredan, se comunican y mueren. Nada está programado para producir colonias, patrones o «organismos»: aparecen por selección natural.
+
+## Abrirlo
+
+Sírvelo en local (WebGPU necesita `http://`, no `file://`):
+
+```bash
+python3 -m http.server 8765
+```
+
+Después abre http://localhost:8765 en Chrome, Edge o Safari 18+. Si el navegador no tiene WebGPU, se usa automáticamente el motor CPU (modelo simple). `?cpu` en la URL lo fuerza.
+
+## Dos motores
+
+| | Motor WebGPU (por defecto) | Motor CPU (respaldo) |
+|---|---|---|
+| Células | hasta 262 mil / 524 mil / 1 millón (mundo 512 / 768 / 1024) | ~3–15 mil |
+| Conducta | red neuronal por genoma (24 → 24 → 11) | 7 genes con pesos fijos |
+| Extras | adhesión, 2 señales químicas, memoria, polaridad, compartir energía, organismos multicelulares, cámara con zoom | — |
+
+### Modelo neuronal (GPU)
+
+- **Genoma** = cabecera (tono de linaje, dieta, masa de división, velocidad máxima) + pesos de la red en f16. Los clones comparten genoma en un banco de la GPU (8.192 en el mundo 1024). Al dividirse, con un 2 % de probabilidad (× tasa de mutación) la hija recibe una copia mutada.
+- **Entradas (24):** energía, tamaño, nutrientes y su gradiente, cuántas vecinas hay y qué fracción son parientes, dirección media de parientes y de ajenas, señales A y B y su gradiente, daño recibido, 2 memorias, reloj interno, ruido y edad. Las direcciones van en el marco propio de la célula (delante / izquierda).
+- **Salidas (11):** avanzar, girar, adhesión a parientes, ataque, compartir energía, emitir A, emitir B, ganas de dividirse, soltar a la hija (en modo cuerpos) y 2 memorias.
+- **Ingredientes de dinámicas complejas:** la adhesión produce cadenas, membranas y cuerpos; las señales A (corto alcance) y B (largo alcance) dan patrones tipo Turing; la memoria heredada permite diferenciación; la división a lo largo del eje da filamentos; compartir energía permite cooperar; la **defensa en grupo** (cada pariente pegado reduce el mordisco recibido) premia los cuerpos multicelulares.
+- **Genealogía:** cada genoma guarda el tick en que nació y su genoma padre.
+- **Quórum (opcional):** cada célula suelta un poco de señal B. Dentro de una colonia B es máxima en el centro y baja hacia el borde, así que los clones reciben entradas distintas según dónde estén: es información posicional, como un morfógeno. Si además B es tóxica, el centro de las colonias densas cuesta energía.
+- **Organismos (modo cuerpos, opcional):** cada célula lleva el identificador de su cuerpo y lo hereda al dividirse. Sólo se pega, comparte energía, cuenta para la defensa en grupo y percibe como «pariente» a las de su mismo cuerpo; dos cuerpos del mismo linaje ya no se funden, pero tampoco se muerden. Un cuerpo nuevo empieza cuando:
+  - la red de la madre decide soltar a la hija (propágulo);
+  - la hija es mutante (cuello de botella unicelular: cada organismo es un clon);
+  - una célula se queda sola.
+
+  Las **uniones** (`bond`) igualan la velocidad de cada célula con las de su cuerpo que toca, así el organismo se mueve entero en vez de desgarrarse.
+
+  El **tamaño de cada organismo** se mide cada 64 ticks como componente conexa: células del mismo cuerpo que se tocan, por enganche y salto de punteros en la GPU. Los fragmentos sueltos con el mismo identificador cuentan aparte. El inspector muestra el organismo de la célula seleccionada y su tamaño.
+- **Boca (`gape`, opcional):** una depredadora muerde de lleno organismos de hasta `gape` veces el suyo; contra uno mayor, el mordisco cae con el cuadrado de la razón. Es la hipótesis clásica del origen de la multicelularidad por depredación. El **refugio** (`gapeCap`) hace que por encima de ese tamaño ser más grande ya no proteja más: sin él, los organismos crecen hasta cubrir el mundo.
+- **Contacto:** si una célula llega al tope de vecinas que examina (zonas apiñadas), su repulsión se escala con una estimación de las vecinas reales. Antes las pilas de células superpuestas no se deshacían.
+
+## Escenarios
+
+Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros parámetros:
+
+| Escenario | Qué favorece |
+|---|---|
+| Equilibrado | Valores por defecto. |
+| Sopa primordial | Nutrientes abundantes: poblaciones enormes y competencia por el espacio. |
+| Escasez | Poco alimento y estaciones duras: eficiencia y cooperación. |
+| Archipiélago | Islas fértiles separadas por desierto: linajes aislados que divergen (anillos y cuerpos redondos). |
+| Depredadores | Morder rinde más: carreras armamentísticas y ciclos fuertes. |
+| Cooperación | Señales baratas, compartir eficiente y defensa en grupo fuerte: cuerpos multicelulares. |
+| Mutación alta | Evolución rápida e inestable. |
+| Multicelulares | Modo cuerpos con uniones, boca (×2) y refugio de tamaño (100 células): ~70–80 % de las células vive en miles de organismos separados (racimos, rosetas, cuerpos redondos, redes ramificadas) que se reproducen soltando propágulos. Activa el color «Cuerpo». |
+| Línea germinal | Como «Multicelulares», pero la red decide si cada hija es soma (no se divide, recibe un 80 % menos de daño, gasta menos y cede su excedente al cuerpo) o germen. Germen claro, soma con el tono de su cuerpo. |
+| Organismos | Quórum con toxicidad leve: colonias con zonas concéntricas (centro y borde con células en otro estado), laberintos tipo Turing y campos punteados. Activa el color «Estado». |
+
+## Colores
+
+- **Linaje:** color heredado; colores parecidos son parientes.
+- **Conducta:** rojo = ataque, verde = adhesión, azul = compartir.
+- **Energía:** de morado (hambrienta) a amarillo (bien alimentada).
+- **Señales:** magenta = emite A, cian = emite B.
+- **Estado:** el color sale del estado de la red de cada célula (memoria y salidas). Los clones de un mismo linaje cambian de color según su posición, así que se ven capas, núcleos, bordes y tipos celulares que en «Linaje» son invisibles.
+- **Cuerpo:** cada organismo con su propio tono dentro del color de su linaje; las células del borde (pocas vecinas del mismo cuerpo) brillan más. Con línea germinal, el germen se ve casi blanco y el soma con el tono de su cuerpo.
+
+## Datos y linajes
+
+- **Datos:** cifras clave (población, genomas, linajes, % de depredadoras, nacimientos por tick, generación máxima), población apilada herbívoras / depredadoras, ciclo depredador–presa en espacio de fases, linajes en el tiempo (Muller), evolución de la distribución de un rasgo (si se parte en dos bandas, hay diversificación), medias de rasgos y espacio de rasgos. Todas tienen lectura al pasar el ratón.
+- **Linajes:** los 12 genomas con más clones vivos, con su cuota, edad, genoma padre y conducta media. Pasa el ratón para resaltar sus células en el mundo, haz clic para fijar el resaltado e «Ir» para centrar la cámara en su colonia. Debajo, el inspector de la célula seleccionada.
+
+## Organismos con membrana y núcleo: qué se buscó
+
+Con `js/lab.js` se probaron unas 120 combinaciones de parámetros con 1 o 2 semillas, de 12 a 40 mil ticks cada una. Mide los cuerpos (parientes en contacto), si el borde se comporta distinto del interior y si hay capas centro / zona media / borde.
+
+- **Con el modelo original, ningún ajuste de parámetros lo consigue.** Más adhesión y defensa en grupo forman cuerpos, pero no se diferencian: pegarse es gratis, así que todas las células lo hacen igual. Con el tiempo los cuerpos se funden en una alfombra de un solo linaje.
+- **Lo que sí funciona es el quórum con toxicidad leve** (escenario «Organismos»). Las colonias se organizan en zonas concéntricas y aparecen laberintos y campos punteados. Todo se ve con el color «Estado».
+- **Organismos que se reproducen como unidad** (modo cuerpos, escenario «Multicelulares»). Funciona: entre el 45 y el 70 % de las células vive en organismos separados que fundan otros con propágulos. Sin las uniones, los cuerpos se desgarran porque cada célula empuja hacia donde quiere su red. Con la física de tejido o con toxicidad, en cambio, ganan las células sueltas.
+- **Que el tamaño importe (boca).** Con la boca, la multicelularidad sube del ~50 % a entre el 70 y el 95 %. Pero sin tope los organismos crecen sin fin hasta formar redes de 50–150 mil células que cruzan el mundo. Limitar la absorción del interior (`exposure`) no lo frena, porque las redes son finas y casi todas sus células tocan el medio. El refugio de tamaño sí: con tope en 100 hay miles de organismos de mediana 15–18 células y los mayores de 200 a 4.000.
+- **Lo que sigue faltando: membrana y núcleo.** En ninguna configuración la métrica detecta un borde y un centro diferenciados dentro de los organismos. Las formas aparecen (racimos, cuerpos redondos, redes), pero no la división de tareas por posición.
+- **Fallo corregido por el camino:** en la GPU, `tanh` de valores grandes podía dar NaN. Entre el 5 y el 8 % de las células acababa «zombi» (estado NaN, nunca moría) en todos los escenarios. Ahora el argumento se acota y una célula con estado no finito muere. Los resultados de antes de este arreglo incluían esas células.
+
+Parámetros experimentales del motor (por defecto apagados; se cambian desde la consola):
+
+| Parámetro | Qué hace | Resultado en las pruebas |
+|---|---|---|
+| `bodies`, `bond` | Modo cuerpos y uniones (también hay casilla) | Organismos multicelulares separados de ~15 células |
+| `gape`, `gapeCap` | Boca de las depredadoras y refugio de tamaño | 70–95 % multicelular; sin tope, redes gigantes |
+| `exposure` | Las células rodeadas por su cuerpo absorben menos nutrientes | No limita el tamaño (las redes son finas) |
+| `germline`, `somaBonus` | Línea germinal y ventaja del soma (también hay casilla y deslizador) | Ver «Del unicelular al organismo» |
+| `quorum`, `sigTox` | Emisión basal de B y su toxicidad (también hay deslizadores) | Zonas concéntricas; con `sigTox` > 0,002 la población cae; con cuerpos, la toxicidad favorece a las células sueltas |
+| `adhCost` | Energía por adherirse | Algo de diferenciación del borde; con escasez, casi extinción |
+| `adhMutual` | La adhesión depende de ambas células (las más cohesivas van al centro) | Efecto pequeño |
+| `adhRange`, `stiffness`, `contactInh` | Alcance de la adhesión, rigidez e inhibición por contacto | Tejidos en una capa, pero tienden a una lámina continua |
+| `crowdLimit` | Una célula apretada no se divide | Sin efecto claro |
+| `regenLogistic` | El nutriente rebrota desde lo que queda | La población se hunde a ~10 mil células |
+
+## Del unicelular al organismo: principios y qué se probó aquí
+
+Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que antes se reproducían solas pasan a reproducirse sólo como parte de un todo. Para que ocurra hacen falta tres cosas: que cooperar compense, que los tramposos no lo arruinen y que el todo se reproduzca como unidad.
+
+**Principios matemáticos**
+- **Regla de Hamilton** (`r·B > C`): un comportamiento que cuesta `C` a una célula y da `B` a otras se selecciona si el parentesco `r` es alto. Si cada organismo nace de una sola célula, sus células son clones (`r = 1`) y la cooperación sale a cuenta.
+- **Ecuación de Price / selección multinivel:** el cambio de un rasgo se reparte entre la selección *entre* grupos y *dentro* de ellos. La transición ocurre cuando la primera domina; los cuellos de botella y la línea germinal reducen la segunda.
+- **Convexidad del compromiso fecundidad–viabilidad** (Michod): si mejorar en sobrevivir y en reproducirse a la vez sale más caro que especializarse, lo óptimo es que unas células se dediquen a reproducirse (germen) y otras a mantener vivo al grupo (soma).
+- **Información posicional y reacción–difusión** (Wolpert, Turing): un gradiente químico o una pareja activador–inhibidor bastan para que células idénticas adopten papeles distintos según dónde estén.
+- **Atractores de redes de regulación** (Kauffman): cada tipo celular es un estado estable de la misma red genética. Aquí, la memoria recurrente de la red neuronal hace ese papel.
+
+**Principios biológicos**
+- **Depredación:** en el laboratorio, el alga *Chlorella vulgaris* se volvió multicelular en menos de 100 generaciones al ponerle un depredador que sólo traga presas pequeñas (Boraas y otros, 1998).
+- **Tamaño y división del trabajo:** en las volvocales (*Chlamydomonas → Gonium → Pandorina → Volvox*), al crecer el organismo aparece la separación germen–soma; el número de tipos celulares crece con el tamaño (Bell y Mooers).
+- **Adhesión diferencial** (Steinberg): las células más cohesivas quedan dentro y las menos, fuera. Basta para formar capas.
+
+**Principios genéticos**
+- **Cuello de botella unicelular:** empezar cada organismo desde una célula mantiene su genoma uniforme.
+- **Secuestro de la línea germinal** (Weismann, Buss): si sólo unas pocas células pueden dar descendencia, una mutante egoísta en el soma no pasa a la siguiente generación.
+
+**Qué se probó en FSim (con `js/lab.js`)**
+
+| Principio | Mecanismo en FSim | Resultado |
+|---|---|---|
+| Cooperación entre clones | Modo cuerpos: adhesión, reparto y defensa sólo dentro del propio cuerpo | Cuerpos separados de ~15 células |
+| Cuello de botella | La hija mutante o la que funda un cuerpo empieza uno nuevo | Organismos clonales; se reproducen con propágulos |
+| Depredación por tamaño | Boca (`gape`) con refugio (`gapeCap`) | Multicelularidad del ~50 % al 70–95 % |
+| Información posicional | Quórum de la señal B | Zonas concéntricas en las colonias |
+| Germen y soma | Línea germinal (`germline`, `somaBonus`) | Funciona sólo si el soma sirve al grupo (ver abajo) |
+
+**La línea germinal, paso a paso**
+1. **Soma que sólo se beneficia a sí mismo** (menos daño y menos gasto): desaparece. Con ventaja 0,5 cae del 10 % al 1,6 %; con 0,8 se queda en un 5–20 % sin orden espacial. Es lo esperable: una célula que no se reproduce y no ayuda a nadie es pura pérdida para su genoma (regla de Hamilton con `B = 0`).
+2. **Soma que cede su excedente al cuerpo:** casi igual, porque el soma seguía engordando (no se divide y convertía la energía en masa) en vez de repartir.
+3. **Soma que deja de crecer al llegar a su masa de división**, de modo que el excedente queda para el cuerpo: el soma se sostiene en un 13–56 % de las células y aparecen **organismos con un núcleo de germen rodeado de soma** (borde con ≥ 40 puntos más de soma que el centro). Es la condición de Michod: la especialización sólo se selecciona si el soma aumenta la viabilidad del grupo.
+4. **Tamaño:** la relación de las volvocales (más soma en organismos más grandes) aparece de forma pasajera (22–26 % de soma en organismos de más de 512 células frente a 1–5 % en los pequeños) pero no se mantiene. El resultado varía mucho entre semillas: en algunas un organismo gigante sin soma domina el mundo.
+
+## Controles
+
+- **Rueda / pellizco:** zoom. **Arrastrar** (con «Inspeccionar», o botón derecho / Mayús con cualquier herramienta): mover la cámara. **Doble clic** o `0`: vista completa.
+- **Vista:** con WebGPU el mundo ocupa todo el escenario, sin franjas: como es un toro, con zoom 1 el lado mayor muestra el mundo entero y en el menor se ve una parte.
+- **Mapa** (abajo a la derecha): todo el mundo con el modo de color actual y el rectángulo de lo que se está viendo. Clic o arrastre: centra la cámara ahí. Se oculta con «Mapa» en Vista.
+- **Clic** con «Inspeccionar»: selecciona una célula (genoma, clones vivos, conducta actual). `F`: la cámara la sigue. Si muere, pasa a seguir a una de sus hijas.
+- **Sembrar / Nutrientes / Exterminar:** intervenciones sobre el mundo.
+- `Espacio` pausa · `.` paso a paso · `R` reiniciar.
+
+## Estructura
+
+| Archivo | Qué hace |
+|---|---|
+| `js/gpu-engine.js` | Motor WebGPU: buffers, shaders WGSL de cómputo (rejilla espacial, red neuronal, metabolismo, divisiones, banco de genomas, campos) y de render (manchas/discos aditivos con estelas, cámara). |
+| `js/cpu-engine.js` | Adaptador del modelo simple con la misma interfaz. |
+| `js/sim.js` | Modelo simple en CPU (también corre en Node). |
+| `js/render.js` | Render 2D del motor CPU y utilidades de color. |
+| `js/charts.js` | Gráficas: población apilada, ciclo depredador–presa, Muller, evolución de un rasgo, minigráficas de medias y espacio de rasgos, con tooltip común. |
+| `js/main.js` | Elección de motor, bucle, pestañas, escenarios, controles, cámara, ranking de genomas e inspector. |
+| `js/lab.js` | Laboratorio de búsqueda de parámetros (no lo carga la página; ver abajo). |
+
+## Depurar desde la consola
+
+```js
+await FSimApp.engine.profile()      // ms de GPU por pasada en un tick (timestamp-query)
+FSimApp.engine.p.mutProb = 0.05     // cualquier parámetro de GPU_DEFAULTS, en caliente
+FSimApp.engine.p.brainEvery = 1     // evaluar la red en todos los ticks (más lento)
+FSimApp.reset(42)                   // reiniciar con semilla 42
+```
+
+Laboratorio de búsqueda (con el motor WebGPU en marcha):
+
+```js
+const s = document.createElement('script'); s.src = 'js/lab.js'; document.body.append(s);
+await FSimLab.trial({ quorum: 0.015, sigTox: 0.001 }, { seed: 1, ticks: 6000, every: 2000 })  // filas con la métrica
+FSimLab.search([['base', {}], ['quorum', { quorum: 0.015 }]], { seeds: [1, 2] })            // en segundo plano
+FSimLab.table()                                                                              // resumen por configuración
+FSimLab.go({ bodies: true, bond: 0.6, adhesion: 1.5 }, { seed: 2 })                         // una prueba y deja el mundo a la vista
+```
+
+Con `bodies: true` la métrica agrupa por el identificador de cuerpo del motor (`fMulti` = fracción de células en organismos de 8 o más).
+
+Las pruebas usan por defecto el mundo de 512 con 60 fundadoras.
+
+## Rendimiento
+
+Medido en una GPU Apple (Metal 3), mundo 1024, con `FSimApp.engine.profile()`:
+
+| Células | Tick | Dibujo (zoom 1) |
+|---|---|---|
+| 450 mil | ~10 ms | ~3 ms |
+| 550 mil | ~12 ms | ~3–4 ms |
+
+Claves de la optimización:
+- **Rejilla espacial por ordenación** (contar → suma prefija → colocar): las vecinas quedan contiguas en memoria y no hay desbordamiento de cubetas.
+- **Reordenación periódica** de las células en memoria según su posición (`reorderEvery`, 64 ticks): las pasadas leen de forma coherente.
+- **Red neuronal desenrollada** con pesos f16 leídos en bloques de 16 bytes; se evalúa cada 2 ticks por grupos SIMD completos.
+- **Nivel de detalle al dibujar:** puntos de 1 px con resplandor cuando la vista está alejada; halos y discos con zoom.
+- Estadísticas reducidas por grupo de trabajo y acumuladores que sólo se escriben si cambian.
+
+Con organismos, boca y línea germinal (escenario «Línea germinal», ~530 mil células) `think` ronda 9–12 ms; los mecanismos nuevos añaden menos de 1 ms porque todo lo que una célula necesita saber de sus vecinas (masa, velocidad, energía, ataque, soma, tamaño de su organismo) va empaquetado en f16 en su copia compacta, sin lecturas sueltas de memoria. El tamaño de cada organismo se guarda en la propia célula y se recalcula repartido en 5 ticks de cada 64 (unos 4 ms en cada uno, en vez de 23 ms de golpe).
+
+La resolución interna del canvas no pasa de 2560 px en el lado mayor: con zoom 1 el mundo no tiene más detalle y la pasada final se paga por píxel (dibujo de ~8 a ~3 ms en una pantalla grande).
+
+El motor ajusta solo cuántos ticks caben en cada frame.

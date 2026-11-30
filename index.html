@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FSim · vida unicelular</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <section class="stage" id="stage">
+      <canvas id="world" aria-label="Mundo de la simulación"></canvas>
+      <div class="hud" id="hud">Iniciando…</div>
+      <div class="badge" id="badge" hidden></div>
+      <button class="chip" id="highlightChip" hidden title="Quitar el resaltado"></button>
+      <canvas class="minimap" id="minimap" width="192" height="192" hidden title="Mapa del mundo: haz clic o arrastra para moverte" aria-label="Mapa del mundo"></canvas>
+    </section>
+
+    <aside class="panel">
+      <header class="brand">
+        <div class="brand-row">
+          <h1>FSim</h1>
+          <p class="engine" id="engineLabel"></p>
+        </div>
+        <div class="transport">
+          <button id="btnPlay" class="primary" title="Pausa / continuar (espacio)">Pausa</button>
+          <button id="btnStep" title="Avanzar un paso (.)">Paso</button>
+          <button id="btnReset" title="Reiniciar con la semilla actual (R)">Reiniciar</button>
+        </div>
+        <nav class="tabs" role="tablist">
+          <button role="tab" data-tab="control" aria-selected="true">Control</button>
+          <button role="tab" data-tab="data" aria-selected="false">Datos</button>
+          <button role="tab" data-tab="lineages" aria-selected="false">Linajes</button>
+        </nav>
+      </header>
+
+      <!-- ── CONTROL ─────────────────────────────────────────────────────── -->
+      <div class="tabpanel" data-panel="control">
+        <section class="group">
+          <h2>Escenario</h2>
+          <select id="preset"></select>
+          <p class="hint" id="presetHint"></p>
+        </section>
+
+        <section class="group">
+          <div class="field">
+            <label for="speed">Velocidad <output id="speedOut"></output></label>
+            <input id="speed" type="range" min="1" max="12" step="1" value="3">
+          </div>
+          <div class="seedrow">
+            <label for="seed">Semilla</label>
+            <input id="seed" type="number" min="1" step="1">
+            <button id="btnDice" title="Nueva semilla aleatoria y reiniciar">Nueva</button>
+          </div>
+          <div class="seedrow gpu-only" hidden>
+            <label for="worldSize">Mundo</label>
+            <select id="worldSize">
+              <option value="512">512 × 512 · hasta 262 mil</option>
+              <option value="768">768 × 768 · hasta 524 mil</option>
+              <option value="1024" selected>1024 × 1024 · hasta 1 millón</option>
+            </select>
+            <span></span>
+          </div>
+          <div class="field">
+            <label for="founders">Especies fundadoras <output id="foundersOut"></output></label>
+            <input id="founders" type="range" min="2" max="40" step="1" value="14">
+          </div>
+        </section>
+
+        <section class="group">
+          <h2>Entorno</h2>
+          <div class="field">
+            <label for="fertility">Fertilidad <output id="fertilityOut"></output></label>
+            <input id="fertility" type="range" min="0.2" max="2" step="0.05" value="1">
+          </div>
+          <div class="field">
+            <label for="regen">Regeneración de nutrientes <output id="regenOut"></output></label>
+            <input id="regen" type="range" min="0.004" max="0.1" step="0.002" value="0.02">
+          </div>
+          <div class="field">
+            <label for="season">Estaciones <output id="seasonOut"></output></label>
+            <input id="season" type="range" min="0" max="0.8" step="0.05" value="0.35">
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="patchPow">Manchas fértiles <output id="patchPowOut"></output></label>
+            <input id="patchPow" type="range" min="1" max="8" step="0.5" value="2">
+          </div>
+        </section>
+
+        <section class="group">
+          <h2>Biología</h2>
+          <div class="field">
+            <label for="mutation">Tasa de mutación <output id="mutationOut"></output></label>
+            <input id="mutation" type="range" min="0" max="4" step="0.1" value="1">
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="groupDefense">Defensa en grupo <output id="groupDefenseOut"></output></label>
+            <input id="groupDefense" type="range" min="0" max="3" step="0.05" value="0.4">
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="bite">Fuerza del mordisco <output id="biteOut"></output></label>
+            <input id="bite" type="range" min="0.02" max="0.4" step="0.01" value="0.15">
+          </div>
+          <div class="toggles gpu-only" style="margin-bottom: 10px" hidden>
+            <label title="Cada organismo es un clon con su identificador: sólo se pegan y comparten energía las células del mismo cuerpo, y la red decide si suelta a la hija para fundar otro"><input type="checkbox" id="bodies"> Organismos (modo cuerpos)</label>
+            <label title="Al dividirse, la red decide si la hija es soma (no se divide, aguanta más) o germen"><input type="checkbox" id="germline"> Línea germinal</label>
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="somaBonus" title="Cuánto menos daño recibe el soma al ser mordido (y la mitad de eso, cuánto menos gasta en mantenerse)">Ventaja del soma <output id="somaBonusOut"></output></label>
+            <input id="somaBonus" type="range" min="0" max="1" step="0.05" value="0.5">
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="quorum" title="Señal B que suelta cada célula: marca el centro y el borde de las colonias">Señal de quórum <output id="quorumOut"></output></label>
+            <input id="quorum" type="range" min="0" max="0.04" step="0.001" value="0">
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="sigTox" title="Energía que cuesta estar donde se acumula la señal B">Toxicidad de la señal B <output id="sigToxOut"></output></label>
+            <input id="sigTox" type="range" min="0" max="0.004" step="0.0001" value="0">
+          </div>
+        </section>
+
+        <section class="group">
+          <h2>Vista</h2>
+          <div class="segmented" role="radiogroup" aria-label="Colorear por" id="colorMode"></div>
+          <p class="hint" id="colorHint"></p>
+          <div class="toggles">
+            <label><input type="checkbox" id="showFood" checked> Nutrientes</label>
+            <label class="gpu-only" hidden><input type="checkbox" id="showSignals"> Señales</label>
+            <label><input type="checkbox" id="trails" checked> Estelas</label>
+            <label class="gpu-only" hidden><input type="checkbox" id="showMinimap" checked> Mapa</label>
+          </div>
+          <div class="toggles gpu-only" hidden>
+            <label title="La cámara sigue a la célula seleccionada (F)"><input type="checkbox" id="follow"> Seguir la célula seleccionada</label>
+          </div>
+          <p class="hint gpu-only" hidden>Rueda o pellizco: zoom · arrastrar (o botón derecho): mover · doble clic o 0: vista completa.</p>
+        </section>
+
+        <section class="group">
+          <h2>Herramienta <span class="muted">(clic en el mundo)</span></h2>
+          <div class="segmented tools" role="radiogroup" aria-label="Herramienta" id="tools">
+            <label><input type="radio" name="tool" value="inspect" checked><span>Inspeccionar</span></label>
+            <label><input type="radio" name="tool" value="seed"><span>Sembrar</span></label>
+            <label><input type="radio" name="tool" value="food"><span>Nutrientes</span></label>
+            <label><input type="radio" name="tool" value="kill"><span>Exterminar</span></label>
+          </div>
+          <p class="hint" id="toolHint"></p>
+        </section>
+
+        <details class="group rules">
+          <summary>Reglas del modelo</summary>
+          <ul class="gpu-only" hidden>
+            <li><b>Cerebro.</b> Cada genoma es una red neuronal (24 entradas → 24 ocultas → 11 salidas). Los clones comparten genoma; al dividirse, a veces la hija recibe una copia mutada.</li>
+            <li><b>Sentidos.</b> Energía, tamaño, nutrientes y su gradiente, vecinas parientes y ajenas, dos señales químicas y su gradiente, daño recibido, memoria, reloj interno, ruido y edad. Todo en su propio marco (delante / izquierda).</li>
+            <li><b>Acciones.</b> Avanzar, girar, adherirse a parientes, atacar, compartir energía, emitir la señal A o B, querer dividirse, soltar a la hija (en modo cuerpos) y actualizar dos neuronas de memoria.</li>
+            <li><b>Señales.</b> A difunde poco y se degrada rápido; B difunde lejos y dura más: el ingrediente de los patrones tipo Turing.</li>
+            <li><b>Defensa en grupo.</b> Cada pariente pegado reduce el mordisco que recibe una célula: favorece cuerpos multicelulares.</li>
+            <li><b>Organismos.</b> En modo cuerpos cada célula pertenece a un cuerpo: sólo se pega, comparte energía y se defiende con las de su cuerpo. La red decide si suelta a la hija para fundar otro cuerpo (propágulo); una hija mutante o una célula que se queda sola también empiezan uno. Las uniones hacen que el cuerpo se mueva entero.</li>
+            <li><b>Línea germinal.</b> Con organismos y línea germinal, al dividirse la red decide si la hija es soma (no se divide nunca, recibe menos daño y gasta menos) o germen. Es el reparto de tareas de los organismos complejos: unas células se reproducen y otras protegen.</li>
+            <li><b>Quórum.</b> Si se activa, cada célula suelta un poco de B: dentro de una colonia B es máxima en el centro y baja hacia el borde. Es información posicional para la red (como un morfógeno). Si además B es tóxica, el centro cuesta más.</li>
+            <li><b>Alimentarse.</b> Absorben nutrientes en proporción a su masa y a (1 − dieta)². Las carnívoras dependen de morder a células de otro linaje.</li>
+            <li><b>Reproducirse.</b> Con masa suficiente y si la red «quiere», se divide a lo largo de su eje. La hija hereda la memoria.</li>
+            <li><b>Morir.</b> Por hambre, vejez o depredación. Parte de su materia vuelve al medio.</li>
+          </ul>
+          <ul class="cpu-only" hidden>
+            <li><b>Nutrientes.</b> Un campo que se regenera hacia una capacidad local; las zonas fértiles se desplazan y hay estaciones.</li>
+            <li><b>Alimentarse.</b> Absorción proporcional a la masa; las depredadoras absorben mucho peor (∝ (1−depredación)²).</li>
+            <li><b>Depredar.</b> Al tocar a una célula de otro linaje más pequeña, una depredadora le arranca masa y energía.</li>
+            <li><b>Crecer y reproducirse.</b> El excedente de energía se convierte en masa; al llegar a su masa de división se parte en dos con mutaciones.</li>
+            <li><b>Morir.</b> Por hambre, vejez o depredación. Parte de su materia vuelve al medio.</li>
+          </ul>
+        </details>
+      </div>
+
+      <!-- ── DATOS ───────────────────────────────────────────────────────── -->
+      <div class="tabpanel" data-panel="data" hidden>
+        <section class="tiles" id="tiles"></section>
+
+        <section class="group">
+          <h2>Población</h2>
+          <div class="legend">
+            <span><i class="key" style="background:#3987e5"></i>Herbívoras</span>
+            <span><i class="key" style="background:#d95926"></i>Depredadoras</span>
+          </div>
+          <div class="chart"><canvas id="popChart"></canvas></div>
+        </section>
+
+        <section class="group">
+          <h2>Ciclo depredador–presa</h2>
+          <div class="chart"><canvas id="phaseChart"></canvas></div>
+          <p class="hint">Cada punto es un instante; el trazo se desvanece hacia el pasado. Un bucle indica oscilaciones tipo Lotka–Volterra.</p>
+        </section>
+
+        <section class="group">
+          <h2>Linajes en el tiempo <span class="muted" id="lineageCount"></span></h2>
+          <div class="chart"><canvas id="mullerChart"></canvas></div>
+          <p class="hint">Altura de cada color = fracción de la población con ese tono de linaje.</p>
+        </section>
+
+        <section class="group">
+          <h2>Evolución de un rasgo</h2>
+          <div class="axes one"><label>Rasgo <select id="kymoTrait"></select></label></div>
+          <div class="chart"><canvas id="kymoChart"></canvas></div>
+          <p class="hint">Brillo = fracción de células con ese valor; la línea es la media. Si la nube se parte en dos bandas, la población se está diversificando.</p>
+        </section>
+
+        <section class="group">
+          <h2>Medias de rasgos</h2>
+          <div class="sparks" id="sparks"></div>
+        </section>
+
+        <section class="group">
+          <h2>Espacio de rasgos</h2>
+          <div class="axes">
+            <label>X <select id="axisX"></select></label>
+            <label>Y <select id="axisY"></select></label>
+          </div>
+          <div class="chart"><canvas id="traitChart"></canvas></div>
+        </section>
+      </div>
+
+      <!-- ── LINAJES ─────────────────────────────────────────────────────── -->
+      <div class="tabpanel" data-panel="lineages" hidden>
+        <section class="group gpu-only" hidden>
+          <h2>Genomas dominantes <span class="muted" id="genomeCount"></span></h2>
+          <p class="hint">Pasa el ratón por una fila para resaltar sus células en el mundo; haz clic para fijarlo. «Ir» centra la cámara en su colonia.</p>
+          <div class="leaderboard" id="leaderboard"></div>
+        </section>
+        <p class="hint cpu-only" hidden>El ranking de genomas sólo está disponible con el motor WebGPU.</p>
+
+        <section class="group" id="inspector">
+          <h2>Célula seleccionada</h2>
+          <div id="inspectBody" class="hint">Usa «Inspeccionar» y haz clic en una célula para seguirla.</div>
+        </section>
+      </div>
+
+      <footer class="keys">Espacio pausa · . paso · R reiniciar · F seguir · 0 vista completa · ?cpu fuerza el motor CPU</footer>
+    </aside>
+  </div>
+
+  <script src="js/sim.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/cpu-engine.js"></script>
+  <script src="js/gpu-engine.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

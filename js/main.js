@@ -1,0 +1,751 @@
+/*
+ * FSim — interfaz: elige motor (WebGPU o CPU), bucle principal, controles,
+ * escenarios, herramientas, cámara, gráficas, ranking de genomas e inspector.
+ */
+(function () {
+  'use strict';
+  const { hueColor } = window.FSimRender;
+  const C = window.FSimCharts;
+  const { fmt, fmtCompact, hueCss } = C;
+  const $ = id => document.getElementById(id);
+
+  const ENGINE_UI = {
+    gpu: {
+      speed: { min: 1, max: 64, value: 8 },
+      founders: { min: 8, max: 600, value: 160 },
+      spawn: { count: 400, r: 12 },
+      brush: { food: 22, kill: 18 },
+      pickR: 10,
+    },
+    cpu: {
+      speed: { min: 1, max: 12, value: 3 },
+      founders: { min: 2, max: 40, value: 14 },
+      spawn: { count: 50, r: 8 },
+      brush: { food: 18, kill: 14 },
+      pickR: 14,
+    },
+  };
+
+  // Escenarios: conjuntos de parámetros que empujan la evolución en direcciones distintas.
+  const PRESETS = [
+    { id: 'equilibrado', label: 'Equilibrado', desc: 'Parámetros por defecto: competencia, depredación y estaciones moderadas.', p: {} },
+    { id: 'sopa', label: 'Sopa primordial', desc: 'Nutrientes abundantes y estables: poblaciones enormes y competencia por el espacio.', p: { fertility: 1.6, regen: 0.07, seasonAmp: 0.1 } },
+    { id: 'escasez', label: 'Escasez', desc: 'Poco alimento y estaciones duras: sobreviven las eficientes y las que cooperan.', p: { fertility: 0.55, regen: 0.03, seasonAmp: 0.6 } },
+    { id: 'islas', label: 'Archipiélago', desc: 'Islas fértiles separadas por desierto: linajes aislados que divergen (especiación).', p: { patchPow: 6, fertility: 1.4, regen: 0.06, patchDrift: 0.3 } },
+    { id: 'depredadores', label: 'Depredadores', desc: 'Morder rinde más y cuesta menos: carreras armamentísticas y ciclos fuertes.', p: { bite: 0.25, predYield: 0.85, attackCost: 0.0015 } },
+    { id: 'cooperacion', label: 'Cooperación', desc: 'Señales baratas, compartir eficiente y defensa en grupo fuerte: favorece cuerpos multicelulares.', p: { emitCost: 0.0005, emitRate: 0.12, shareRate: 0.1, groupDefense: 0.9, adhesion: 0.4 } },
+    { id: 'mutante', label: 'Mutación alta', desc: 'Mucha variación: evolución rápida pero inestable.', p: { mutation: 2.5 } },
+    {
+      id: 'organismos', label: 'Organismos', gpuOnly: true, view: 'state',
+      desc: 'Cada célula suelta un poco de señal B, algo tóxica. Dentro de una colonia B marca el centro y el borde, y la red de cada clon responde distinto: aparecen cuerpos con núcleo y borde diferenciados. Se ven con el color «Estado» y con zoom.',
+      p: { quorum: 0.015, sigTox: 0.001, adhesion: 0.6, groupDefense: 0.9, adhCost: 0.0015 },
+    },
+    {
+      id: 'multicelulares', label: 'Multicelulares', gpuOnly: true, view: 'body',
+      desc: 'Modo cuerpos: cada organismo es un clon; sólo se pegan y comparten energía las células del mismo cuerpo, y la red decide si suelta a la hija para fundar otro. Las depredadoras sólo muerden de lleno organismos de hasta el doble que el suyo (hasta 100 células): ser grande protege y casi todas viven en organismos.',
+      p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 100 },
+    },
+    {
+      id: 'germinal', label: 'Línea germinal', gpuOnly: true, view: 'body',
+      desc: 'Como «Multicelulares», pero al dividirse la red decide si la hija es soma o germen. El soma no se divide, aguanta mejor los mordiscos, gasta menos y cede su excedente al cuerpo; quien funda un organismo es siempre germen. Germen claro, soma con el tono de su cuerpo: busca núcleos blancos rodeados de soma.',
+      p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8 },
+    },
+  ];
+
+  const TOOL_HINTS = {
+    inspect: 'Clic en una célula: seleccionarla y ver su genoma. Arrastrar: mover la cámara.',
+    seed: 'Clic: introduce una especie nueva con genoma aleatorio.',
+    food: 'Clic o arrastra: vierte nutrientes.',
+    kill: 'Clic o arrastra: elimina las células de la zona.',
+  };
+  const TOOL_COLOR = { seed: [0.5, 0.95, 0.77, 0.8], food: [0.47, 0.86, 0.7, 0.7], kill: [1, 0.43, 0.39, 0.85] };
+  const rgba = c => `rgba(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0},${c[3]})`;
+
+  const charts = {
+    pop: new C.PopulationChart($('popChart'), 120),
+    phase: new C.PhaseChart($('phaseChart'), 150),
+    muller: new C.MullerChart($('mullerChart'), 110),
+    kymo: new C.KymoChart($('kymoChart'), 120),
+    scatter: new C.TraitScatter($('traitChart'), 180),
+  };
+  const sparks = new C.TraitSparks($('sparks'));
+
+  const state = {
+    running: true,
+    stepOnce: false,
+    stepsPerFrame: 3,
+    tool: 'inspect',
+    tab: 'control',
+    pointer: null,
+    selectedId: 0,
+    selIdx: 0,
+    lastDesc: null,
+    selDead: false,
+    followNote: '',
+    lastStats: null,
+    prevStats: null,
+    rates: null,
+    pinned: null,
+    hoverGenome: null,
+    genomes: null,
+    tpsCounter: 0,
+    tps: 0,
+    lastTpsT: performance.now(),
+    lastUi: 0,
+    lastInspect: 0,
+    lastSample: 0,
+    lastMini: 0,
+    lastGenomes: 0,
+    error: '',
+  };
+  let engine = null, ui = ENGINE_UI.cpu;
+
+  // ── Motor ─────────────────────────────────────────────────────────────────
+  async function createEngine() {
+    const forceCpu = /[?&]cpu\b/.test(location.search);
+    if (!forceCpu && window.FSimGPU && navigator.gpu) {
+      try {
+        return await window.FSimGPU.GpuEngine.create($('world'), +$('worldSize').value);
+      } catch (err) {
+        console.warn('[FSim] WebGPU no disponible, uso CPU:', err);
+        state.error = 'WebGPU falló (' + (err.message || err) + '). Uso el motor CPU.';
+        const c = document.createElement('canvas');
+        c.id = 'world';
+        $('world').replaceWith(c);
+      }
+    }
+    return new window.FSimCPU.CpuEngine($('world'));
+  }
+
+  function setupForEngine() {
+    ui = ENGINE_UI[engine.kind];
+    const gpu = engine.kind === 'gpu';
+    document.querySelectorAll('.gpu-only').forEach(el => { el.hidden = !gpu; });
+    document.querySelectorAll('.cpu-only').forEach(el => { el.hidden = gpu; });
+    $('engineLabel').textContent = engine.label + (state.error ? ' — ' + state.error : '');
+    if (gpu) $('worldSize').value = String(engine.p.worldSize);
+
+    // Modos de color.
+    const box = $('colorMode');
+    box.replaceChildren();
+    engine.colorModes.forEach((m, k) => {
+      const l = document.createElement('label');
+      const inp = document.createElement('input');
+      inp.type = 'radio'; inp.name = 'color'; inp.value = m.value; inp.checked = k === 0;
+      inp.addEventListener('change', onColorMode);
+      const sp = document.createElement('span');
+      sp.textContent = m.label;
+      l.append(inp, sp);
+      box.appendChild(l);
+    });
+    onColorMode();
+
+    // Rasgos: ejes, quimógrafo y minigráficas.
+    charts.scatter.traits = engine.traits;
+    charts.kymo.traits = engine.traits;
+    sparks.setTraits(engine.traits);
+    for (const id of ['axisX', 'axisY', 'kymoTrait']) {
+      const sel = $(id);
+      sel.replaceChildren();
+      engine.traits.forEach((t, k) => { if (k > 0) sel.add(new Option(t.label, k)); });
+    }
+    charts.scatter.xGene = gpu ? 5 : 5;
+    charts.scatter.yGene = gpu ? 4 : 1;
+    charts.kymo.trait = gpu ? 5 : 5;
+    $('axisX').value = charts.scatter.xGene;
+    $('axisY').value = charts.scatter.yGene;
+    $('kymoTrait').value = charts.kymo.trait;
+
+    // Escenarios.
+    const ps = $('preset');
+    ps.replaceChildren();
+    for (const p of PRESETS) if (gpu || !p.gpuOnly) ps.add(new Option(p.label, p.id));
+    $('presetHint').textContent = PRESETS[0].desc;
+
+    $('speed').min = ui.speed.min; $('speed').max = ui.speed.max; $('speed').value = ui.speed.value;
+    $('founders').min = ui.founders.min; $('founders').max = ui.founders.max; engine.p.founders = ui.founders.value;
+    syncSliders();
+    buildTiles();
+
+    engine.onStats = onStats;
+    engine.onSample = s => { charts.scatter.draw(s); charts.kymo.push(s, engine.tick); };
+    engine.onInspect = onInspect;
+    engine.onGenomes = onGenomes;
+    engine.onMini = (data, n) => minimap.setImage(data, n);
+    minimap.sync();
+    engine.onError = msg => { state.error = msg; };
+    bindCanvas($('world'));
+  }
+
+  function reset(seed) {
+    seed = Math.max(1, seed | 0);
+    $('seed').value = seed;
+    engine.reset(seed);
+    charts.pop.clear(); charts.phase.clear(); charts.muller.clear(); charts.kymo.clear(); sparks.clear();
+    charts.scatter.draw({ data: new Float32Array(0), count: 0, stride: 8 }, null);
+    Object.assign(state, { selectedId: 0, lastDesc: null, selDead: false, followNote: '', lastStats: null, prevStats: null, rates: null, genomes: null });
+    setPinned(null);
+    renderInspector();
+    renderLeaderboard();
+  }
+
+  // ── Pestañas ──────────────────────────────────────────────────────────────
+  function showTab(name) {
+    state.tab = name;
+    document.querySelectorAll('.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    document.querySelectorAll('.tabpanel').forEach(p => { p.hidden = p.dataset.panel !== name; });
+    if (name === 'data') resizeCharts();
+    if (name === 'lineages' && engine) { state.lastGenomes = 0; }
+    document.querySelector('.panel').scrollTop = 0;
+  }
+  document.querySelectorAll('.tabs [role=tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+  // ── Diseño responsive ────────────────────────────────────────────────────
+  const stage = $('stage');
+  function layout() {
+    if (!engine) return;
+    const r = stage.getBoundingClientRect();
+    state.stageW = r.width; state.stageH = r.height;
+    // WebGPU: el canvas ocupa todo el escenario (el mundo es un toro, la vista lo cubre sin franjas).
+    // CPU: cuadrado, como antes.
+    if (engine.kind === 'gpu') engine.resize(Math.floor(r.width), Math.floor(r.height));
+    else { const size = Math.floor(Math.min(r.width, r.height)); engine.resize(size, size); }
+  }
+  function resizeCharts() {
+    for (const c of Object.values(charts)) c.resize();
+    sparks.resize();
+  }
+  new ResizeObserver(layout).observe(stage);
+  new ResizeObserver(() => { if (state.tab === 'data') resizeCharts(); }).observe(document.querySelector('.panel'));
+
+  // ── Controles ─────────────────────────────────────────────────────────────
+  const SLIDERS = [];
+  function bindRange(id, key, fmtFn, apply) {
+    const el = $(id), out = $(id + 'Out');
+    const set = v => { out.textContent = fmtFn(v); };
+    el.addEventListener('input', () => { set(+el.value); if (engine) apply(+el.value); });
+    set(+el.value);
+    if (key) SLIDERS.push({ el, key, set });
+  }
+  function syncSliders() {
+    for (const s of SLIDERS) {
+      if (!(s.key in engine.p)) continue;
+      s.el.value = engine.p[s.key];
+      s.set(+s.el.value);
+    }
+    if ('bodies' in engine.p) $('bodies').checked = !!engine.p.bodies;
+    if ('germline' in engine.p) $('germline').checked = !!engine.p.germline;
+    $('speedOut').textContent = `${$('speed').value} pasos/frame`;
+    state.stepsPerFrame = +$('speed').value;
+  }
+  bindRange('speed', null, v => `${v} pasos/frame`, v => { state.stepsPerFrame = v; });
+  bindRange('founders', 'founders', v => v, v => { engine.p.founders = v; });
+  bindRange('fertility', 'fertility', v => `×${v.toFixed(2)}`, v => { engine.p.fertility = v; });
+  bindRange('regen', 'regen', v => v.toFixed(3), v => { engine.p.regen = v; });
+  bindRange('season', 'seasonAmp', v => (v === 0 ? 'sin estaciones' : `±${Math.round(v * 100)}%`), v => { engine.p.seasonAmp = v; });
+  bindRange('patchPow', 'patchPow', v => (v <= 1.5 ? 'difusas' : v >= 5 ? `islas (${v})` : String(v)), v => { engine.p.patchPow = v; });
+  bindRange('mutation', 'mutation', v => `×${v.toFixed(1)}`, v => { engine.p.mutation = v; });
+  bindRange('groupDefense', 'groupDefense', v => v.toFixed(2), v => { engine.p.groupDefense = v; });
+  bindRange('bite', 'bite', v => v.toFixed(2), v => { engine.p.bite = v; });
+  bindRange('quorum', 'quorum', v => (v === 0 ? 'no' : v.toFixed(3)), v => { engine.p.quorum = v; });
+  $('bodies').addEventListener('change', e => {
+    if (!engine || !('bodies' in engine.p)) return;
+    engine.p.bodies = e.target.checked;
+    // Las uniones sólo tienen sentido con cuerpos: se activan con un valor moderado si no había.
+    if (e.target.checked && !engine.p.bond) engine.p.bond = 0.6;
+  });
+  $('germline').addEventListener('change', e => {
+    if (!engine || !('germline' in engine.p)) return;
+    engine.p.germline = e.target.checked;
+    // La línea germinal necesita organismos: si no estaban, se activan.
+    if (e.target.checked && !engine.p.bodies) {
+      engine.p.bodies = true; $('bodies').checked = true;
+      if (!engine.p.bond) engine.p.bond = 0.6;
+    }
+  });
+  bindRange('somaBonus', 'somaBonus', v => `×${(1 - v).toFixed(2)} daño`, v => { engine.p.somaBonus = v; });
+  bindRange('sigTox', 'sigTox', v => (v === 0 ? 'inocua' : (v * 1000).toFixed(1) + ' ‰'), v => { engine.p.sigTox = v; });
+
+  $('preset').addEventListener('change', e => {
+    const pr = PRESETS.find(p => p.id === e.target.value) || PRESETS[0];
+    $('presetHint').textContent = pr.desc;
+    const base = engine.kind === 'gpu' ? window.FSimGPU.GPU_DEFAULTS : window.FSim.DEFAULTS;
+    const keep = new Set(['seed', 'worldSize', 'founders', 'width', 'height', 'maxCells']);
+    for (const k of Object.keys(base)) if (!keep.has(k)) engine.p[k] = base[k];
+    for (const [k, v] of Object.entries(pr.p)) if (k in engine.p) engine.p[k] = v;
+    syncSliders();
+    if (pr.view) {
+      const r = document.querySelector(`input[name="color"][value="${pr.view}"]`);
+      if (r) { r.checked = true; onColorMode(); }
+    }
+    reset(+$('seed').value);
+  });
+
+  function setRunning(on) {
+    state.running = on;
+    $('btnPlay').textContent = on ? 'Pausa' : 'Continuar';
+  }
+  $('btnPlay').addEventListener('click', () => setRunning(!state.running));
+  $('btnStep').addEventListener('click', () => { setRunning(false); state.stepOnce = true; });
+  $('btnReset').addEventListener('click', () => reset(+$('seed').value));
+  $('btnDice').addEventListener('click', () => reset(Math.floor(Math.random() * 1e6) + 1));
+  $('seed').addEventListener('change', () => reset(+$('seed').value));
+  $('worldSize').addEventListener('change', async e => {
+    if (!engine || engine.kind !== 'gpu') return;
+    $('hud').textContent = 'Reconfigurando mundo…';
+    await engine.configure(+e.target.value);
+    reset(+$('seed').value);
+    layout();
+  });
+
+  function onColorMode() {
+    const v = document.querySelector('input[name="color"]:checked').value;
+    state.colorMode = v;
+    const m = engine.colorModes.find(c => c.value === v);
+    $('colorHint').textContent = m ? m.hint : '';
+  }
+
+  function onTool() {
+    state.tool = document.querySelector('input[name="tool"]:checked').value;
+    $('toolHint').textContent = TOOL_HINTS[state.tool];
+  }
+  document.querySelectorAll('input[name="tool"]').forEach(el => el.addEventListener('change', onTool));
+  onTool();
+
+  $('axisX').addEventListener('change', e => { charts.scatter.xGene = +e.target.value; charts.scatter.draw(); });
+  $('axisY').addEventListener('change', e => { charts.scatter.yGene = +e.target.value; charts.scatter.draw(); });
+  $('kymoTrait').addEventListener('change', e => { charts.kymo.trait = +e.target.value; charts.kymo.draw(); });
+
+  // ── Interacción con el mundo ─────────────────────────────────────────────
+  function toWorld(canvas, clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    return engine.screenToWorld(clientX - r.left, clientY - r.top);
+  }
+
+  // Clic: herramienta. Arrastrar con «Inspeccionar», botón derecho/central o Mayús: mover la cámara.
+  // Rueda: zoom. Doble clic: vista completa.
+  function bindCanvas(canvas) {
+    if (canvas._fsimBound) return;
+    canvas._fsimBound = true;
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId);
+      const w = toWorld(canvas, e.clientX, e.clientY);
+      const panOnly = e.button !== 0 || e.shiftKey;
+      state.pointer = { x: w.x, y: w.y, down: true, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, panning: panOnly, panOnly };
+      if (panOnly) return;
+      if (state.tool === 'seed') engine.queueTool({ type: 'spawn', x: w.x, y: w.y, r: ui.spawn.r, count: ui.spawn.count });
+    });
+    canvas.addEventListener('pointermove', e => {
+      const w = toWorld(canvas, e.clientX, e.clientY);
+      const pt = (state.pointer = Object.assign(state.pointer || {}, { x: w.x, y: w.y }));
+      if (!pt.down) return;
+      const moved = Math.hypot(e.clientX - pt.sx, e.clientY - pt.sy) > 4;
+      if (!pt.panning && state.tool === 'inspect' && moved) pt.panning = true;
+      if (pt.panning) {
+        engine.panBy(e.clientX - pt.lx, e.clientY - pt.ly);
+        const w2 = toWorld(canvas, e.clientX, e.clientY);
+        pt.x = w2.x; pt.y = w2.y;
+      }
+      pt.lx = e.clientX; pt.ly = e.clientY;
+    });
+    canvas.addEventListener('pointerup', () => {
+      const pt = state.pointer;
+      if (!pt) return;
+      if (pt.down && !pt.panning && state.tool === 'inspect') {
+        state.followNote = '';
+        engine.requestInspect({ mode: 'pick', x: pt.x, y: pt.y, r: ui.pickR / engine.view.zoom + 1.5 });
+        showTab('lineages');
+      }
+      pt.down = false;
+      pt.panning = false;
+    });
+    canvas.addEventListener('pointerleave', () => { if (state.pointer && !state.pointer.down) state.pointer = null; });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      const k = e.ctrlKey ? 0.01 : 0.0015;
+      engine.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * k));
+    }, { passive: false });
+    canvas.addEventListener('dblclick', () => { engine.resetView(); $('follow').checked = false; });
+  }
+
+  function setFollow(on) {
+    const d = state.lastDesc;
+    on = on && !!state.selectedId && !state.selDead;
+    $('follow').checked = on;
+    engine.setFollow(on, d ? { x: d.x, y: d.y } : null);
+    renderInspector();
+  }
+  $('follow').addEventListener('change', e => setFollow(e.target.checked));
+
+  // ── Minimapa ──────────────────────────────────────────────────────────────
+  // Muestra todo el mundo (suma de colores por píxel, calculada en la GPU) y el rectángulo de la
+  // vista. Clic o arrastre: centra la cámara ahí.
+  const minimap = (() => {
+    const cv = $('minimap'), g = cv.getContext('2d');
+    const img = { canvas: document.createElement('canvas'), ready: false };
+    let dragging = false;
+    const visible = () => engine && engine.kind === 'gpu' && $('showMinimap').checked;
+    function sync() { cv.hidden = !visible(); }
+    function setImage(data, n) {
+      const c = img.canvas;
+      if (c.width !== n) { c.width = n; c.height = n; }
+      const ctx = c.getContext('2d'), id = ctx.createImageData(n, n), px = id.data;
+      // Color medio del píxel con brillo según cuántas células hay (así no se lava a blanco).
+      for (let k = 0, m = n * n; k < m; k++) {
+        const q = k * 4, cnt = data[q + 3];
+        const lum = cnt ? (1 - Math.exp(-cnt * 0.45)) / (cnt * 64) * 255 * 1.15 : 0;
+        for (let ch = 0; ch < 3; ch++) px[q + ch] = Math.min(255, data[q + ch] * lum);
+        px[q + 3] = 255;
+      }
+      ctx.putImageData(id, 0, 0);
+      img.ready = true;
+    }
+    function drawView() {
+      if (!visible() || !img.ready) return;
+      const w = cv.width, h = cv.height;
+      g.imageSmoothingEnabled = true;
+      g.drawImage(img.canvas, 0, 0, w, h);
+      const r = engine.viewRect(), k = w / r.W;
+      g.strokeStyle = 'rgba(235, 240, 248, 0.9)';
+      g.lineWidth = 1.5;
+      // El mundo es un toro: se dibujan las copias desplazadas para que el rectángulo cruce los bordes.
+      for (const ox of [-r.W, 0, r.W]) for (const oy of [-r.W, 0, r.W]) {
+        g.strokeRect((r.cx - r.hw + ox) * k, (r.cy - r.hh + oy) * k, 2 * r.hw * k, 2 * r.hh * k);
+      }
+    }
+    function goTo(e) {
+      const b = cv.getBoundingClientRect();
+      const x = ((e.clientX - b.left) / b.width) * engine.L.W, y = ((e.clientY - b.top) / b.height) * engine.L.W;
+      if ($('follow').checked) setFollow(false);
+      engine.centerOn(x, y);
+    }
+    cv.addEventListener('pointerdown', e => { e.stopPropagation(); dragging = true; cv.setPointerCapture(e.pointerId); goTo(e); });
+    cv.addEventListener('pointermove', e => { if (dragging) goTo(e); });
+    cv.addEventListener('pointerup', () => { dragging = false; });
+    cv.addEventListener('wheel', e => e.preventDefault(), { passive: false });
+    $('showMinimap').addEventListener('change', sync);
+    return { visible, sync, setImage, drawView };
+  })();
+
+  function applyBrush() {
+    const pt = state.pointer;
+    if (!pt || !pt.down || pt.panOnly) return;
+    if (state.tool === 'food') engine.queueTool({ type: 'food', x: pt.x, y: pt.y, r: ui.brush.food });
+    else if (state.tool === 'kill') engine.queueTool({ type: 'kill', x: pt.x, y: pt.y, r: ui.brush.kill });
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.target.matches('input[type="number"], select')) return;
+    if (e.code === 'Space') { e.preventDefault(); setRunning(!state.running); }
+    else if (e.key === '.') { setRunning(false); state.stepOnce = true; }
+    else if (e.key === 'r' || e.key === 'R') reset(+$('seed').value);
+    else if (e.key === '0') { engine.resetView(); $('follow').checked = false; }
+    else if (e.key === 'f' || e.key === 'F') setFollow(!$('follow').checked);
+  });
+
+  // ── Resaltado de un genoma ───────────────────────────────────────────────
+  function setPinned(g) {
+    state.pinned = g;
+    if (engine && engine.setHighlight) engine.setHighlight(g);
+    const chip = $('highlightChip');
+    chip.hidden = g == null;
+    if (g != null) chip.textContent = `Resaltando el genoma #${g}  ✕`;
+    renderLeaderboard();
+  }
+  $('highlightChip').addEventListener('click', () => setPinned(null));
+
+  // ── Cifras clave ─────────────────────────────────────────────────────────
+  const TILE_DEFS = [
+    { key: 'pop', label: 'Población' },
+    { key: 'genomes', label: 'Genomas', gpu: true },
+    { key: 'lineages', label: 'Linajes (>1 %)' },
+    { key: 'pred', label: 'Depredadoras' },
+    { key: 'births', label: 'Nacen / tick' },
+    { key: 'gen', label: 'Generación máx.' },
+  ];
+  const tileEls = {};
+  function buildTiles() {
+    const box = $('tiles');
+    box.replaceChildren();
+    for (const t of TILE_DEFS) {
+      if (t.gpu && engine.kind !== 'gpu') continue;
+      const d = document.createElement('div');
+      d.className = 'tile';
+      const l = document.createElement('span');
+      l.className = 'tile-label';
+      l.textContent = t.label;
+      const v = document.createElement('span');
+      v.className = 'tile-value';
+      v.textContent = '—';
+      const s = document.createElement('span');
+      s.className = 'tile-sub';
+      d.append(l, v, s);
+      box.appendChild(d);
+      tileEls[t.key] = { v, s };
+    }
+  }
+  function setTile(key, value, sub) {
+    const t = tileEls[key];
+    if (!t) return;
+    t.v.textContent = value;
+    t.s.textContent = sub || '';
+  }
+  function updateTiles(s) {
+    setTile('pop', fmtCompact(s.n), state.rates ? `máx. ${fmtCompact(engine.maxCells)}` : '');
+    if (s.genomes != null) setTile('genomes', fmt(s.genomes));
+    setTile('lineages', String(s.lineages));
+    setTile('pred', `${(s.predators * 100).toFixed(0)} %`, `${fmtCompact(s.n * s.predators)} células`);
+    if (state.rates) setTile('births', fmtCompact(state.rates.births), `muertes ${fmtCompact(state.rates.deaths)}`);
+    setTile('gen', fmt(s.maxGen));
+  }
+
+  // ── Datos que llegan del motor ───────────────────────────────────────────
+  function onStats(s) {
+    const prev = state.lastStats;
+    if (prev && s.births != null && s.tick > prev.tick) {
+      const dt = s.tick - prev.tick;
+      state.rates = { births: (s.births - prev.births) / dt, deaths: (s.deaths - prev.deaths) / dt };
+    }
+    state.lastStats = s;
+    charts.pop.push(s);
+    charts.phase.push(s);
+    charts.muller.push(s.hist, s.tick);
+    sparks.push(s);
+    updateTiles(s);
+  }
+
+  function onInspect(desc, req) {
+    if (req.mode === 'id' && req.id !== state.selectedId) return; // respuesta obsoleta
+    if (desc) {
+      if (desc.followed) state.followNote = `#${req.id} murió; ahora sigues a una de sus hijas.`;
+      state.selectedId = desc.id;
+      state.selIdx = desc.idx;
+      state.lastDesc = desc;
+      state.selDead = false;
+      engine.followPos = { x: desc.x, y: desc.y };
+    } else if (req.mode === 'pick') {
+      state.selectedId = 0;
+      state.lastDesc = null;
+    } else {
+      state.selDead = true;
+    }
+    if ((!state.selectedId || state.selDead) && $('follow').checked) setFollow(false);
+    renderInspector();
+    charts.scatter.draw(undefined, desc && !state.selDead ? desc.traits : null);
+  }
+
+  function onGenomes(g) {
+    state.genomes = g;
+    renderLeaderboard();
+  }
+
+  function traitText(k, v) {
+    const t = engine.traits[k];
+    return t.fmt ? t.fmt(v) : v.toFixed(2);
+  }
+
+  function renderInspector() {
+    const body = $('inspectBody');
+    const d = state.lastDesc;
+    if (!d) {
+      body.className = 'hint';
+      body.textContent = 'Usa «Inspeccionar» y haz clic en una célula para seguirla.';
+      return;
+    }
+    const c = hueColor(d.hue);
+    const col = `rgb(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0})`;
+    let html = '';
+    if (state.selDead) html += '<div class="dead">Ha muerto sin descendencia viva. Últimos datos:</div>';
+    else if (state.followNote) html += `<div class="hint" style="margin:0 0 6px">${state.followNote}</div>`;
+    html += `<div class="cellhead"><span class="swatch" style="background:${col}"></span>
+      <span class="mono">#${d.id}</span>
+      <span class="hint" style="margin:0">hija de #${d.parent || '—'}</span></div>`;
+    html += `<div class="cellstats">
+      <div><b>Generación</b>${d.gen}</div>
+      <div><b>Edad</b>${fmt(d.age)}</div>
+      <div><b>Masa</b>${d.mass.toFixed(2)} / ${d.divMass.toFixed(1)}</div>
+      <div><b>Energía</b>${d.energy.toFixed(2)}</div>
+      <div><b>Velocidad máx.</b>${d.speed.toFixed(2)}</div>
+      <div><b>Posición</b>${d.x | 0}, ${d.y | 0}</div>
+      ${(d.extra || []).map(x => `<div><b>${x.label}</b>${x.text}</div>`).join('')}
+    </div>`;
+    if (engine.kind === 'gpu' && !state.selDead) {
+      const following = $('follow').checked;
+      const pinned = state.pinned === d.genome;
+      html += `<div class="btnrow">
+        <button data-act="follow" aria-pressed="${following}">${following ? 'Dejar de seguir' : 'Seguir con la cámara'}</button>
+        <button data-act="highlight" aria-pressed="${pinned}">${pinned ? 'Quitar resaltado' : 'Resaltar su genoma'}</button>
+      </div>`;
+    }
+    html += '<div class="genes">';
+    for (let k = 1; k < engine.traits.length; k++) {
+      const v = d.traits[k];
+      html += `<span title="${engine.traits[k].desc || ''}">${engine.traits[k].label}</span>
+        <span class="bar"><i style="width:${(Math.min(1, Math.max(0, v)) * 100).toFixed(0)}%"></i></span>
+        <span class="v">${traitText(k, v)}</span>`;
+    }
+    html += '</div>';
+    body.className = '';
+    body.innerHTML = html;
+  }
+  $('inspectBody').addEventListener('click', e => {
+    const act = e.target.closest('button') && e.target.closest('button').dataset.act;
+    const d = state.lastDesc;
+    if (!act || !d) return;
+    if (act === 'follow') setFollow(!$('follow').checked);
+    if (act === 'highlight') { setPinned(state.pinned === d.genome ? null : d.genome); renderInspector(); }
+  });
+
+  // ── Ranking de genomas ───────────────────────────────────────────────────
+  function meter(label, v) {
+    const wrap = document.createElement('span');
+    wrap.className = 'meter';
+    wrap.title = `${label}: ${v.toFixed(2)}`;
+    const n = document.createElement('span');
+    n.textContent = label;
+    const b = document.createElement('span');
+    b.className = 'bar';
+    const i = document.createElement('i');
+    i.style.width = `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
+    b.appendChild(i);
+    wrap.append(n, b);
+    return wrap;
+  }
+  function renderLeaderboard() {
+    const box = $('leaderboard');
+    if (!box) return;
+    const g = state.genomes;
+    $('genomeCount').textContent = g ? `· ${fmt(g.distinct)} vivos` : '';
+    box.replaceChildren();
+    if (!g) {
+      const p = document.createElement('p');
+      p.className = 'hint';
+      p.textContent = 'Calculando…';
+      box.appendChild(p);
+      return;
+    }
+    for (const e of g.top) {
+      const row = document.createElement('div');
+      row.className = 'lb-row' + (state.pinned === e.id ? ' pinned' : '');
+      row.tabIndex = 0;
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      sw.style.background = hueCss(e.hue);
+      const id = document.createElement('span');
+      id.className = 'lb-id mono';
+      id.textContent = `#${e.id}`;
+      const meta = document.createElement('span');
+      meta.className = 'lb-meta';
+      meta.textContent = `${fmtCompact(e.clones)} · ${(e.share * 100).toFixed(1).replace('.', ',')} %`;
+      const age = document.createElement('span');
+      age.className = 'lb-age';
+      age.textContent = `edad ${fmtCompact(Math.max(0, g.tick - e.born))}` + (e.parent != null ? ` · de #${e.parent}` : ' · fundador');
+      const go = document.createElement('button');
+      go.className = 'lb-go';
+      go.textContent = 'Ir';
+      go.title = 'Centrar la cámara en su colonia';
+      go.addEventListener('click', ev => {
+        ev.stopPropagation();
+        engine.setFollow(false);
+        $('follow').checked = false;
+        Object.assign(engine.view, { cx: e.x, cy: e.y, zoom: Math.max(engine.view.zoom, e.spread > 0.6 ? 6 : 3) });
+        engine.viewChanged = true;
+        setPinned(e.id);
+      });
+      const share = document.createElement('span');
+      share.className = 'lb-share';
+      const si = document.createElement('i');
+      si.style.width = `${Math.max(1, Math.round((e.clones / g.top[0].clones) * 100))}%`;
+      si.style.background = hueCss(e.hue);
+      share.appendChild(si);
+      const meters = document.createElement('div');
+      meters.className = 'lb-meters';
+      meters.append(meter('dieta', e.diet), meter('adh.', e.adhesion), meter('ataque', e.attack), meter('compartir', e.sharing), meter('señal', e.emission));
+      row.append(sw, id, meta, go, share, age, meters);
+      row.addEventListener('pointerenter', () => { state.hoverGenome = e.id; engine.setHighlight(e.id); });
+      row.addEventListener('pointerleave', () => { state.hoverGenome = null; engine.setHighlight(state.pinned); });
+      row.addEventListener('click', () => setPinned(state.pinned === e.id ? null : e.id));
+      row.addEventListener('keydown', ev => { if (ev.key === 'Enter') setPinned(state.pinned === e.id ? null : e.id); });
+      box.appendChild(row);
+    }
+  }
+
+  // ── HUD ──────────────────────────────────────────────────────────────────
+  function updateHud() {
+    const s = state.lastStats;
+    const season = engine.season();
+    const seasonLabel = engine.p.seasonAmp === 0 ? '' : season > 1.15 ? 'verano' : season < 0.85 ? 'invierno' : 'templado';
+    const z = engine.view.zoom;
+    const line1 = `tick=${fmt(engine.tick)}  pop=${s ? fmt(s.n) : '…'}  ${fmt(state.tps)} pasos/s` + (z > 1.01 ? `  zoom=${z.toFixed(1)}x` : '');
+    const line2 = s
+      ? (s.genomes != null ? `genomas=${fmt(s.genomes)}  ` : '') +
+        `linajes=${s.lineages}  depredadoras=${(s.predators * 100).toFixed(0)}%  gen.máx=${fmt(s.maxGen)}` +
+        (seasonLabel ? `  ${seasonLabel}` : '')
+      : '';
+    $('hud').textContent = line1 + '\n' + line2;
+    if (s) $('lineageCount').textContent = `· ${s.lineages} con >1 %`;
+    const badge = $('badge');
+    if (state.error && engine.kind === 'gpu') { badge.hidden = false; badge.textContent = 'ERROR GPU · ver consola'; }
+    else if (s && s.n === 0) { badge.hidden = false; badge.textContent = 'EXTINCIÓN · resembrando…'; }
+    else if (!state.running) { badge.hidden = false; badge.textContent = 'EN PAUSA'; }
+    else badge.hidden = true;
+  }
+
+  // ── Bucle ─────────────────────────────────────────────────────────────────
+  function frame(now) {
+    if (engine) {
+      // Red de seguridad: si el escenario cambió de tamaño y el observador no avisó, se reajusta.
+      if (stage.clientWidth !== Math.round(state.stageW || 0) || stage.clientHeight !== Math.round(state.stageH || 0)) layout();
+      applyBrush();
+      let ticks = state.running ? state.stepsPerFrame : 0;
+      if (state.stepOnce) { ticks = 1; state.stepOnce = false; }
+      const pt = state.pointer;
+      const cur = pt && state.tool !== 'inspect'
+        ? { x: pt.x, y: pt.y, r: state.tool === 'seed' ? ui.spawn.r : ui.brush[state.tool], rgba: TOOL_COLOR[state.tool], css: rgba(TOOL_COLOR[state.tool]) }
+        : null;
+      const view = {
+        colorMode: state.colorMode,
+        showFood: $('showFood').checked,
+        showSignals: $('showSignals').checked,
+        trails: $('trails').checked,
+        cursor: cur,
+        selected: state.selectedId && !state.selDead ? { id: state.selectedId, idx: state.selIdx } : null,
+      };
+      state.tpsCounter += engine.frame(ticks, view);
+
+      if (now - state.lastTpsT > 1000) {
+        state.tps = (state.tpsCounter * 1000) / (now - state.lastTpsT);
+        state.tpsCounter = 0;
+        state.lastTpsT = now;
+      }
+      if (now - state.lastUi > 250) { state.lastUi = now; updateHud(); }
+      if (state.selectedId && !state.selDead && now - state.lastInspect > 250) {
+        state.lastInspect = now;
+        engine.requestInspect({ mode: 'id', id: state.selectedId });
+      }
+      if (now - state.lastSample > 700) { state.lastSample = now; engine.requestSample(); }
+      if (minimap.visible() && now - state.lastMini > 400) { state.lastMini = now; engine.requestMini(state.colorMode); }
+      minimap.drawView();
+      if (state.tab === 'lineages' && engine.requestGenomes && now - state.lastGenomes > 1500) {
+        state.lastGenomes = now;
+        engine.requestGenomes();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ── Arranque ─────────────────────────────────────────────────────────────
+  (async function start() {
+    engine = await createEngine();
+    setupForEngine();
+    layout();
+    reset(Math.floor(Math.random() * 1e6) + 1);
+    requestAnimationFrame(frame);
+    window.FSimApp = { get engine() { return engine; }, state, reset, charts, showTab };
+  })().catch(err => {
+    console.error(err);
+    $('hud').textContent = 'Error al iniciar: ' + (err.message || err);
+  });
+})();

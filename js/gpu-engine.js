@@ -95,6 +95,7 @@
     germline: false,      // línea germinal: la red decide si la hija es soma (no se divide) o germen
     somaBonus: 0.5,       // ventaja del soma: menos daño al ser mordido (×(1−b)) y menos mantenimiento (×(1−b/2))
     germCohesion: 0,      // adhesión extra entre células de germen: se agrupan en el centro y el soma queda fuera
+    bodyGap: 0,           // borde entre organismos: células de cuerpos distintos se repelen antes de tocarse (× suma de radios)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
     sigDecayA: 0.05,
@@ -307,7 +308,7 @@ struct Params {
   adhRange: f32, stiffness: f32, contactInh: f32, crowdLimit: f32,
   quorum: f32, sigTox: f32, bodies: f32, bond: f32,
   gape: f32, exposure: f32, gapeCap: f32, miniMode: f32,
-  germline: f32, somaBonus: f32, germCohesion: f32, pad14: f32,
+  germline: f32, somaBonus: f32, germCohesion: f32, bodyGap: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -706,6 +707,12 @@ fn thinkCell(i: u32, thinkNow: bool) {
           sep -= r;
           push -= r;
           pressure += (rr - dist) / rr;
+        } else if (bodyMode && !mate && dist < rr * (1.0 + P.bodyGap)) {
+          // Borde entre organismos: cuerpos distintos se mantienen separados (una «pared» entre ellos).
+          let rg = rr * (1.0 + P.bodyGap);
+          let r = d * (P.stiffness * 0.5 * (rg - dist) / dist);
+          sep -= r;
+          push -= r;
         } else if (mate && dist < rr * P.adhRange) {
           // Adhesión propia o mutua (media geométrica): con la mutua, las más cohesivas van al centro.
           // Adhesión diferencial (Steinberg): germen con germen se pega más → núcleo dentro, soma fuera.
@@ -1423,12 +1430,12 @@ fn colorOf(mode: u32, gl: bool, ii: u32, body: vec4f, idv: vec4f) -> vec3f {
     let r2 = f32((hb >> 10u) & 0x3FFu) / 1023.0;
     let rim = clamp((5.0 - ax.x) / 3.0, 0.0, 1.0);
     c = hsv(fract(idv.x + (r1 - 0.5) * 0.3), 0.5 + 0.45 * r2, 0.3 + 0.7 * rim);
-    // Con línea germinal, ambos con el color de su organismo: el germen (el «núcleo») claro y
-    // luminoso, el soma (la «membrana») saturado y oscuro. Saturados para que la suma no se lave a blanco.
+    // Con línea germinal: el germen (el «núcleo») con el color de su organismo, claro; el soma
+    // (la «membrana») con el color complementario, más oscuro. Saturados para que no se lave a blanco.
     if (gl) {
       let hb2 = fract(idv.x + (r1 - 0.5) * 0.2);
-      if ((metaB[ii].z >> 31u) == 0u) { c = hsv(fract(hb2 + 0.06), 0.62, 0.95); }
-      else { c = hsv(hb2, 1.0, 0.32 + 0.28 * rim); }
+      if ((metaB[ii].z >> 31u) == 0u) { c = hsv(hb2, 0.7, 1.0); }
+      else { c = hsv(fract(hb2 + 0.5), 0.95, 0.38 + 0.3 * rim); }
     }
   } else {
     let a = cells[RACT + ii];
@@ -1943,7 +1950,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[88] = p.adhRange || 1.8; f[89] = p.stiffness || 1; f[90] = p.contactInh || 0; f[91] = p.crowdLimit || 0;
       f[92] = p.quorum || 0; f[93] = p.sigTox || 0; f[94] = p.bodies ? 1 : 0; f[95] = p.bond || 0;
       f[96] = p.gape || 0; f[97] = p.exposure || 0; f[98] = p.gapeCap || 0; f[99] = this.miniMode || 0;
-      f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = 0;
+      f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = p.bodyGap || 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 

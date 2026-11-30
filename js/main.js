@@ -47,8 +47,8 @@
     },
     {
       id: 'germinal', label: 'Línea germinal', gpuOnly: true, view: 'body',
-      desc: 'Como «Multicelulares», pero al dividirse la red decide si la hija es soma o germen. El soma no se divide, aguanta mejor los mordiscos, gasta menos y cede su excedente al cuerpo; quien funda un organismo es siempre germen. Germen claro, soma con el tono de su cuerpo: busca núcleos blancos rodeados de soma.',
-      p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8 },
+      desc: 'Como «Multicelulares», pero al dividirse la red decide si la hija es soma o germen. El soma no se divide, aguanta mejor los mordiscos, gasta menos y cede su excedente al cuerpo; quien funda un organismo es siempre germen. El germen se pega más al germen (adhesión diferencial), así se agrupa en el centro. Germen dorado, soma con el color de su cuerpo: busca núcleos dorados rodeados de soma.',
+      p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1 },
     },
   ];
 

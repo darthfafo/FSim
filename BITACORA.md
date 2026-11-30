@@ -5,10 +5,14 @@
 Versión online: https://darthfafo.github.io/FSim/ · Documentación técnica: [README.md](README.md)
 
 ```mermaid
-flowchart LR
-  A[Prototipo en CPU] --> B[WebGPU y redes neuronales] --> C[Dinámicas del vídeo 2] --> D[Optimización y datos]
-  D --> E[Buscando membrana y núcleo] --> F[Organismos como unidad] --> G[El tamaño importa] --> H[Visor y rendimiento]
-  H --> I[Línea germinal] --> J[Online] --> K[Núcleos más claros] --> L[Tipos de soma] --> M[Funciones abiertas y ciclo de vida]
+timeline
+  title Recorrido de FSim
+  29 nov, noche : Prototipo en CPU
+  30 nov, madrugada : WebGPU y redes neuronales : Dinámicas del vídeo 2 : Optimización y datos
+  30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
+  30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
+  30 nov, tarde : Online : Núcleos más claros
+  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida
 ```
 
 ## Índice

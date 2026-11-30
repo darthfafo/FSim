@@ -1,0 +1,326 @@
+# Bitácora de FSim
+
+**Del punto que come al organismo con línea germinal.** Diario del recorrido de la simulación, del 29 al 30 de noviembre de 2026: qué buscábamos en cada etapa, qué construimos, qué salió (con números), qué no salió y qué aprendimos.
+
+Versión online: https://darthfafo.github.io/FSim/ · Documentación técnica: [README.md](README.md)
+
+```mermaid
+flowchart LR
+  A[Prototipo en CPU] --> B[WebGPU y redes neuronales] --> C[Dinámicas del vídeo 2] --> D[Optimización y datos]
+  D --> E[Buscando membrana y núcleo] --> F[Organismos como unidad] --> G[El tamaño importa] --> H[Visor y rendimiento]
+  H --> I[Línea germinal] --> J[Online] --> K[Núcleos más claros] --> L[Tipos de soma] --> M[Funciones abiertas y ciclo de vida]
+```
+
+## Índice
+
+1. [El encargo](#1-el-encargo)
+2. [Primer prototipo en CPU](#2-primer-prototipo-en-cpu)
+3. [El salto a WebGPU](#3-el-salto-a-webgpu)
+4. [Las dinámicas del segundo vídeo](#4-las-dinámicas-del-segundo-vídeo)
+5. [Optimización y visualización de datos](#5-optimización-y-visualización-de-datos)
+6. [Buscando membrana y núcleo](#6-buscando-membrana-y-núcleo)
+7. [Organismos que se reproducen como unidad](#7-organismos-que-se-reproducen-como-unidad)
+8. [Que el tamaño importe](#8-que-el-tamaño-importe)
+9. [El visor: sin franjas, con mapa y más rápido](#9-el-visor-sin-franjas-con-mapa-y-más-rápido)
+10. [La línea germinal](#10-la-línea-germinal)
+11. [Online](#11-online)
+12. [Núcleos más frecuentes y más visibles](#12-núcleos-más-frecuentes-y-más-visibles)
+13. [Tipos de soma](#13-tipos-de-soma)
+14. [Funciones abiertas, ciclo de vida y el lugar de cada tipo](#14-funciones-abiertas-ciclo-de-vida-y-el-lugar-de-cada-tipo)
+15. [Lo que aprendimos: principios](#15-lo-que-aprendimos-principios)
+16. [Trampas y errores](#16-trampas-y-errores)
+17. [Estado actual y próximos pasos](#17-estado-actual-y-próximos-pasos)
+
+---
+
+## 1. El encargo
+
+*29 de noviembre, noche.*
+
+La idea: un visualizador en el navegador de formas de vida unicelulares, «pequeños puntos en el espacio», que evolucionan unas contra otras con un objetivo simple: **alimentarse, crecer y reproducirse**.
+
+Hubo dos referencias en vídeo, que no están en el repositorio:
+
+1. **Unas 400 mil partículas** sobre fondo negro, con brillo aditivo y coloreadas por linaje. Las colonias se expanden en oleadas y se reemplazan unas a otras.
+2. **Un millón de partículas replicantes**, «cada una definida por una red neuronal aleatoria de unas 10 mil conexiones; sin entrenamiento, sólo energía y selección natural». Muestra membranas y anillos, espumas y redes en panal, patrones de huecos tipo Turing, cadenas y «organismos» redondos con estructura interna, con zoom de hasta 73×.
+
+El requisito que marcó todo lo que vino después: **las dinámicas del segundo vídeo tenían que aparecer también.**
+
+## 2. Primer prototipo en CPU
+
+*29 de noviembre, 23:38.*
+
+**Qué construimos:**
+- **El mundo:** JavaScript puro con un canvas 2D y entre 3 y 15 mil células. Hay un campo de nutrientes que se regenera, con manchas fértiles que se desplazan y estaciones.
+- **El genoma:** 7 genes (linaje, velocidad, quimiotaxis, cohesión, masa de división, depredación y exploración).
+- **El ciclo de vida:** cada célula se mueve, se alimenta (del medio o de otras células), crece, se divide en dos con mutaciones y muere de hambre, de vejez o devorada, devolviendo parte de su materia al medio.
+
+**Qué pasó:** colonias por linaje que se expanden en ondas, como en el primer vídeo. Este modelo sigue en el proyecto como respaldo (`?cpu` en la dirección).
+
+![Prototipo en CPU: colonias por linaje](docs/bitacora/01-cpu-prototipo.jpg)
+
+## 3. El salto a WebGPU
+
+*30 de noviembre, madrugada.*
+
+Para acercarse al millón de células, todo pasó a la GPU.
+
+- **Mundos de 512, 768 y 1024**, con hasta 262 mil, 524 mil y 1 millón de células.
+- **Cada genoma es una red neuronal** (24 entradas → 24 ocultas → 10 salidas) con pesos de 16 bits. Los clones comparten genoma en un banco de la GPU; al dividirse, con un 2 % de probabilidad la hija recibe una copia mutada.
+- **Lo que ve la red:** energía, tamaño, nutrientes y su gradiente, vecinas parientes y ajenas, dos señales químicas, daño recibido, memoria, reloj interno, ruido y edad. Todo en el marco propio de la célula (delante e izquierda).
+- **Lo que hace la red:** avanzar, girar, pegarse, atacar, compartir energía, emitir dos señales, dividirse y actualizar dos neuronas de memoria.
+- **La cámara:** zoom y seguimiento. Con poco zoom cada célula es un punto luminoso; con mucho, un disco con borde y polaridad.
+
+![Zoom: las células como discos](docs/bitacora/04-zoom-discos.jpg)
+
+## 4. Las dinámicas del segundo vídeo
+
+*30 de noviembre, madrugada.*
+
+**La pregunta:** ¿qué permitiría que aparecieran membranas, anillos, espumas y organismos? Respondimos añadiendo ingredientes, no programando las formas:
+
+| Ingrediente | Para qué |
+|---|---|
+| Adhesión entre parientes | Cadenas, membranas, cuerpos |
+| Dos señales que difunden a distinta velocidad (A corta, B larga) | Patrones de reacción–difusión tipo Turing |
+| Memoria recurrente que se hereda | Diferenciación: mismo genoma, distinto papel |
+| División a lo largo del eje de la célula | Filamentos |
+| Compartir energía con parientes | Cooperación |
+| Depredación | Carreras armamentísticas, ciclos |
+
+**Qué pasó:** cuerpos clonales redondos, laberintos y retículas, franjas tipo Turing, anillos con borde de membrana y ciclos depredador–presa de auge y caída.
+
+![Patrones en WebGPU: cuerpos, retículas y un cuerpo con borde](docs/bitacora/02-webgpu-patrones.jpg)
+![Laberinto reticulado](docs/bitacora/03-webgpu-laberinto.jpg)
+
+## 5. Optimización y visualización de datos
+
+*30 de noviembre, madrugada.*
+
+**Rendimiento**, medido pasada a pasada con `timestamp-query` en la GPU:
+
+| ~550 mil células | Antes | Después |
+|---|---|---|
+| Tick de simulación | 15,7 ms | 12,1 ms |
+| Pasada `think` | 10,7 ms | 7 ms |
+| Dibujo a vista completa (450 mil) | 13,6 ms | ~3 ms |
+
+Las claves fueron cuatro:
+- **Red neuronal desenrollada:** pesos leídos en bloques de 16 bytes, unas 4 veces más rápida.
+- **Rejilla espacial exacta:** las células se ordenan por casilla (contar → suma prefija → colocar).
+- **Reordenación periódica en memoria:** cada 64 ticks, las vecinas en el espacio pasan a ser vecinas en memoria.
+- **Dibujo por nivel de detalle:** puntos, halos o discos según el zoom.
+
+**Datos:** tres pestañas.
+- **Control:** escenarios y parámetros.
+- **Datos:**
+  - cifras clave;
+  - población apilada de herbívoras y depredadoras;
+  - ciclo en espacio de fases;
+  - linajes en el tiempo (Muller);
+  - evolución de un rasgo;
+  - medias de rasgos;
+  - espacio de rasgos.
+- **Linajes:** ranking de genomas con resaltado e «Ir», e inspector de células.
+
+También hubo 7 escenarios: Equilibrado, Sopa primordial, Escasez, Archipiélago, Depredadores, Cooperación y Mutación alta.
+
+![Panel de datos](docs/bitacora/05-panel-datos.jpg)
+![Linajes en el tiempo](docs/bitacora/06-muller.jpg)
+
+## 6. Buscando membrana y núcleo
+
+*30 de noviembre, mañana.*
+
+**El objetivo:** organismos con una membrana (un borde distinto) y un núcleo (un centro distinto).
+
+**El método:** construimos un laboratorio ([js/lab.js](js/lab.js)). Corre el motor sin dibujar, lee el estado de la GPU y mide tres cosas: los cuerpos (parientes en contacto), si su borde se comporta distinto del interior y si hay capas.
+
+**Qué pasó:**
+- **Los parámetros solos no bastan.** Probamos unas 50 combinaciones. Pegarse era gratis, así que todas las células lo hacían por igual y nada distinguía borde de interior. Los cuerpos acababan fundidos en una alfombra de un solo linaje.
+- **Un error propio:** tres barridos corrieron sobre una copia vieja del motor que el navegador tenía en caché, así que sus resultados no valían. Los repetimos.
+- **Mecanismos nuevos** como parámetros opcionales: coste de adhesión, adhesión mutua, rigidez e inhibición por contacto, inhibición de la división por apiñamiento y nutrientes que rebrotan desde lo que queda.
+- **Un fallo de física:** había pilas de 157 células superpuestas en un radio de 3. Cada célula sólo miraba 24 vecinas, así que dentro de una pila no veía a casi ninguna. Se corrigió escalando la repulsión.
+- **La clave visual:** al estudiar fotogramas del segundo vídeo vimos que su estructura interna se nota porque cada partícula se colorea por su **estado interno**, no por su linaje. Creamos el color **«Estado»**.
+- **Información posicional:** si cada célula suelta un poco de señal B (quórum), dentro de una colonia hay más señal en el centro que en el borde. La red lee esa diferencia y aparecen **zonas concéntricas**, laberintos y campos punteados. De ahí salió el escenario «Organismos».
+
+![Colonias redondas tempranas](docs/bitacora/07-colonias-redondas.jpg)
+![Quórum: zonas dentro de las colonias](docs/bitacora/08-quorum-zonas.jpg)
+![Cuerpos con manchas internas](docs/bitacora/09-cuerpos-con-nucleo.jpg)
+![Escenario «Organismos»: laberintos tipo Turing y cuerpos](docs/bitacora/10-organismos-turing.jpg)
+![Zonación radial: centro, anillo y exterior](docs/bitacora/11-zonacion-radial.jpg)
+
+**Lo que faltaba:** una membrana fina alrededor de cuerpos separados que persistieran.
+
+## 7. Organismos que se reproducen como unidad
+
+*30 de noviembre, mañana.*
+
+**Modo cuerpos:** cada célula lleva el identificador de su organismo.
+- **Dentro del cuerpo:** sólo se pega, comparte energía y se defiende con las células de su mismo cuerpo.
+- **Propágulo:** una salida nueva de la red decide si la hija funda otro organismo.
+- **Cuello de botella:** las mutantes y las células que se quedan solas también empiezan uno nuevo, así cada organismo es un clon.
+- **Uniones:** sin ellas los cuerpos se desgarraban, porque cada célula empujaba hacia donde quería su red. Ahora cada célula iguala su velocidad con las de su cuerpo que toca.
+
+**Qué pasó:**
+- Entre el 45 y el 70 % de las células vive en organismos separados, de unas 15 células de mediana (escenario «Multicelulares»).
+- La toxicidad y la física de tejido favorecen a las células sueltas.
+
+![Organismos multicelulares: racimos y rosetas](docs/bitacora/12-multicelulares.jpg)
+
+## 8. Que el tamaño importe
+
+*30 de noviembre, mediodía.*
+
+Nada premiaba ser grande, así que probamos la hipótesis de la depredación: en el laboratorio, el alga *Chlorella* se volvió multicelular frente a un depredador que sólo traga presas pequeñas (Boraas y otros, 1998).
+
+- **Boca:** una depredadora muerde de lleno sólo organismos de hasta el doble de su tamaño.
+- **Dos errores encontrados por el camino:**
+  - **Células «zombi»:** `tanh` de valores grandes daba NaN en la GPU. Entre el 5 y el 8 % de las células acababa con estado NaN y nunca moría, en todos los escenarios. Se corrigió acotando el argumento.
+  - **Identificadores desperdigados:** los fragmentos sueltos de un organismo compartían identificador, y la boca los contaba como un organismo gigante sin estar unidos. Se corrigió midiendo el tamaño como **componente conexa** en la GPU, por enganche y salto de punteros.
+- **Sin tope:** la multicelularidad sube al 70–95 %, pero los organismos crecen hasta redes de 50–150 mil células que cruzan el mundo. Limitar la absorción del interior no lo frena, porque las redes son finas.
+- **Con refugio de tamaño** (más allá de 100 células no protege más): miles de organismos, de 15–18 células de mediana y hasta unos 4.000 de máximo.
+
+![Boca con refugio: una comunidad de organismos](docs/bitacora/13-boca-refugio.jpg)
+
+## 9. El visor: sin franjas, con mapa y más rápido
+
+*30 de noviembre, mediodía.*
+
+- **Vista sin franjas:** el mundo cubre todo el escenario. Como es un toro, el lado menor muestra una parte.
+- **Minimapa:** todo el mundo, calculado en la GPU con el modo de color actual, y el rectángulo de la vista, que cruza los bordes. Se mueve con clic o arrastre.
+- **Rendimiento:**
+  - las componentes conexas se reparten en 5 ticks: unos 4 ms en cada uno, en vez de 23 ms de golpe cada 64 ticks;
+  - lo que una célula necesita de sus vecinas va empaquetado en 16 bits, sin lecturas sueltas, y los mecanismos nuevos cuestan menos de 1 ms;
+  - la resolución interna se limita a 2.560 px, y el dibujo baja de ~8 a ~3 ms.
+- **Un fallo de diseño:** al agrandar la ventana, el canvas conservaba su tamaño viejo y quedaban franjas. Ahora el canvas no puede empujar el diseño.
+
+![Minimapa (ampliado para la prueba): el rectángulo cruza los bordes del mundo](docs/bitacora/16-minimapa.jpg)
+
+## 10. La línea germinal
+
+*30 de noviembre, mediodía.*
+
+Al dividirse, la red de la madre decide si la hija es **soma** o **germen**. El soma no se divide, recibe menos daño y gasta menos; el germen es el único que se reproduce. Quien funda un organismo es siempre germen.
+
+Fue un experimento en tres pasos:
+
+1. **Soma que sólo se beneficia a sí mismo:** desaparece (del 10 % al 1,6 %). Una célula que no se reproduce ni ayuda a nadie es pura pérdida para su genoma.
+2. **Soma que cede su excedente al cuerpo:** casi igual, porque el soma seguía engordando en lugar de repartir.
+3. **Soma que deja de crecer al llegar a su masa de división**, de modo que el excedente queda para el cuerpo: el soma se sostiene en el 13–56 % de las células y aparecen **organismos con un núcleo de germen rodeado de soma**. Es la primera estructura membrana–núcleo que se midió.
+
+La relación de las volvocales, más soma en organismos más grandes, apareció de forma pasajera: 22–26 % de soma en organismos de más de 512 células, frente a 1–5 % en los pequeños.
+
+![Un núcleo de germen (blanco) rodeado de soma (rosa)](docs/bitacora/14-germen-soma.jpg)
+![Varios organismos con núcleo](docs/bitacora/15-varios-nucleos.jpg)
+
+## 11. Online
+
+*30 de noviembre, 15:40.*
+
+El proyecto se subió a GitHub y se publicó con GitHub Pages: https://darthfafo.github.io/FSim/. Cada cambio posterior se publica con un commit en `main`.
+
+## 12. Núcleos más frecuentes y más visibles
+
+*30 de noviembre, tarde.*
+
+- **El problema visual:** «se ve todo blanco». El germen se dibujaba casi blanco y, a vista completa, muchas células se suman en un píxel. Ahora germen y soma llevan el color de su organismo, y luego el soma pasó a usar el color complementario.
+- **Adhesión diferencial** (Steinberg): el germen se pega más al germen, se agrupa en el centro y empuja el soma al borde. Aparecen unas 3 veces más organismos con núcleo y membrana.
+- **Borde entre organismos:** sin él, todo era una alfombra continua en la que no se distinguía ningún organismo. Con una repulsión entre cuerpos distintos antes de tocarse, la mitad de las células vive en organismos separados, y los organismos con capas suben a 7–8 a la vez (frente a 0–2,5).
+
+![Germen claro y soma oscuro dentro de un organismo](docs/bitacora/17-germen-soma-color.jpg)
+![Núcleo rosado con anillo turquesa (color complementario)](docs/bitacora/18-complementario.jpg)
+
+## 13. Tipos de soma
+
+*30 de noviembre, 19:00.*
+
+El soma puede especializarse en tres oficios, y la madre elige el de cada hija:
+- **Coraza:** recibe menos daño.
+- **Absorbente:** toma más nutrientes.
+- **Motora:** se mueve más rápido y arrastra al organismo.
+
+La complejidad se mide como el **número de tipos celulares que conviven en un organismo**:
+- **Con un solo oficio:** como mucho 2 tipos, con una media de 1,3–2.
+- **Con tres:** 1,7–2,9 tipos por organismo. En la mejor semilla, 614 organismos con 3 tipos y 10 con los 4; el 57 % de las células vive en organismos de 3 o más tipos.
+- **Preferencias:** la evolución elige sobre todo el absorbente, luego la coraza; la motora es rara.
+
+![Tipos celulares: ámbar germen, azul coraza, verde absorbente, magenta motora](docs/bitacora/19-tipos-celulares.jpg)
+
+## 14. Funciones abiertas, ciclo de vida y el lugar de cada tipo
+
+*30 de noviembre, noche.*
+
+Cada genoma ganó 16 genes de forma y función:
+- la cohesión de cada tipo celular;
+- el reparto de cada tipo de soma entre proteger, absorber y moverse;
+- el tamaño adulto.
+
+**Qué funcionó:**
+- **Funciones abiertas:** la evolución inventa sus propios especialistas. En una semilla, un tipo acabó absorbente y otro protector; en otra, uno motor y otro protector. El movimiento sigue siendo el oficio menos elegido.
+- **Ciclo de vida** (como *Volvox*): al llegar al tamaño adulto, el organismo suelta propágulos. El soma sube al 35–58 % y los organismos con varios tipos pasan de 100–250 a 800–1.500, con 2,1–2,6 tipos por organismo.
+- **Celular:** panel a todo el ancho, pellizco para zoom y mundo de 512 por defecto.
+
+**Qué no funcionó: que cada tipo ocupe su lugar.** Probamos tres mecanismos:
+- genes de cohesión por tipo;
+- compactar las células del mismo tipo;
+- que cada tipo busque una profundidad según su función, como hacen las células de *Dictyostelium*.
+
+Ninguno produjo capas ni organelas medibles. El soma queda apenas más en el borde que el germen (0,60–0,64 frente a 0,55 de «borde local»). La razón de fondo: los organismos tienen 13–16 células de mediana y casi todas están en el borde, así que no hay un «dentro» donde ordenar nada. Imponer un tamaño adulto mínimo de 120 no ayudó, porque los organismos se rompen antes de llegar.
+
+![FSim en el celular](docs/bitacora/20-celular.jpg)
+
+## 15. Lo que aprendimos: principios
+
+Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
+
+| Principio | Qué dice | En FSim |
+|---|---|---|
+| Regla de Hamilton (`r·B > C`) | Cooperar compensa si el parentesco es alto | **Sí.** Con organismos clonales (cuello de botella), compartir y defenderse en grupo se sostienen |
+| Depredación por tamaño (Boraas, 1998) | Un depredador que sólo traga presas pequeñas favorece la multicelularidad | **Sí.** Del ~50 % al 70–95 % de células en organismos |
+| Convexidad de Michod | La especialización compensa si el soma aumenta la viabilidad del grupo | **Sí.** El soma sólo persistió cuando cedía su excedente y dejaba de crecer |
+| Secuestro de la línea germinal (Weismann, Buss) | Sólo el germen pasa a la descendencia | Implementado; quien funda un organismo es germen |
+| Adhesión diferencial (Steinberg) | Las células más cohesivas quedan dentro | **En parte.** La cohesión del germen triplica los núcleos; la cohesión por tipo no ordenó |
+| Información posicional (Wolpert, Turing) | Un gradiente da a cada célula su «dirección» | **Sí**, como zonas concéntricas y laberintos con la señal de quórum |
+| Tamaño y complejidad (Bell y Mooers, volvocales) | Más tipos celulares en organismos más grandes | **Pasajero.** Aparece y se desvanece |
+| Atractores de redes de regulación (Kauffman) | Cada tipo celular es un estado estable de la misma red | La memoria recurrente lo permite; el color «Estado» lo muestra |
+
+**Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
+
+## 16. Trampas y errores
+
+| Qué pasó | Cómo lo vimos | Arreglo |
+|---|---|---|
+| El navegador usaba un motor viejo en caché | Faltaban parámetros nuevos en el motor cargado | Forzar la recarga de los scripts antes de cada prueba |
+| Pilas de células superpuestas | 157 células en un radio de 3 | Compensar la repulsión cuando se llega al tope de vecinas |
+| Células «zombi» con estado NaN (5–8 %) | Marcas de depuración por bits en los shaders | `tanh` con argumento acotado y muerte de células no finitas |
+| Fragmentos con el mismo identificador de cuerpo | Un «cuerpo» de 499 células con radio 275 | Tamaño por componentes conexas en la GPU |
+| Métrica engañosa | «Cuerpos» por parentesco que cruzaban medio mundo | Medir por cuerpo y por contacto, mirar en pantalla |
+| Medidas de rendimiento ruidosas | El panel oculto hacía variar la GPU | Comparar configuraciones alternándolas |
+| Soma gigante | Discos enormes que no se dividen | El soma deja de crecer en su masa de división |
+| Fórmula de orden por tipo mal planteada | Todas las células empujaban hacia dentro | Profundidad objetivo por función |
+
+## 17. Estado actual y próximos pasos
+
+**Hoy FSim tiene:**
+- 10 escenarios, desde «Equilibrado» hasta «Organismos complejos»;
+- organismos clonales que se reproducen con propágulos, línea germinal y tipos de soma con funciones que evolucionan;
+- un panel de datos, un minimapa y una interfaz para el celular;
+- un laboratorio para repetir cada experimento.
+
+**Lo pendiente** es que cada tipo celular ocupe su sitio y que se formen organelas. Para eso los organismos necesitan **interior**: ser más grandes y compactos que las 13–16 células actuales.
+
+**Ideas para el siguiente tramo:**
+- organismos que no se rompan antes de su tamaño adulto (menos recambio y uniones más fuertes dentro del cuerpo);
+- una entrada explícita de «profundidad» para la red, de modo que el destino de cada hija dependa de dónde nace, como en un embrión;
+- más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.
+
+### Reproducir los experimentos
+
+Cada escenario está en el selector «Escenario». Para repetir un barrido desde la consola del navegador:
+
+```js
+const s = document.createElement('script'); s.src = 'js/lab.js'; document.body.append(s);
+FSimLab.search([['base', { bodies: true }], ['boca', { bodies: true, gape: 2, gapeCap: 100 }]], { seeds: [1, 2] });
+FSimLab.table();
+```

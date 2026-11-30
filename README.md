@@ -6,6 +6,8 @@ Visualizador en el navegador de una simulación de vida unicelular: hasta un mil
 
 **Online:** https://darthfafo.github.io/FSim/ (Chrome, Edge o Safari 18+ con WebGPU).
 
+**Bitácora del recorrido:** [BITACORA.md](BITACORA.md): de un punto que come a organismos con línea germinal, etapa por etapa, con lo que funcionó y lo que no.
+
 En local:
 
 Sírvelo en local (WebGPU necesita `http://`, no `file://`):

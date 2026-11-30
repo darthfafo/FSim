@@ -4,7 +4,7 @@ Visualizador en el navegador de una simulación de vida unicelular: hasta un mil
 
 ## Abrirlo
 
-**Online:** https://darthfafo.github.io/fsim/ (Chrome, Edge o Safari 18+ con WebGPU).
+**Online:** https://darthfafo.github.io/FSim/ (Chrome, Edge o Safari 18+ con WebGPU).
 
 En local:
 

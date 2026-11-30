@@ -301,6 +301,17 @@ En pantalla aparecen **anillos cerrados de soma**, protección (azul) y absorci�
 
 ![Un anillo cerrado de soma (azul y verde) junto a germen ámbar](docs/bitacora/21-anillo-de-soma.jpg)
 
+**Fragmentación.** Los trozos separados de un organismo, menores que su trozo principal, pasan a ser organismos nuevos. Así cada uno mide su propio tamaño adulto, y además es una forma real de reproducirse (colonias, filamentos). Con dos semillas:
+
+| | Sin fragmentación | Con fragmentación |
+|---|---|---|
+| Células en organismos de 20 o más | ~14 % | ~30 % |
+| Soma hacia fuera del germen | +0,00 a +0,14 | +0,10 a +0,28 |
+| Mediana de tamaño | 10–11 | 10–16 |
+| Tipos por organismo | 2,3–3,1 | 1,8–2,6 |
+
+Hay organismos más numerosos y mejor ordenados, pero no mucho más grandes ni más variados; en pantalla el cambio es pequeño. Quedó activada en «Organismos complejos».
+
 **Lo que sigue pendiente:** organismos grandes y redondos con interior. Con adhesión fuerte, algunos se compactan de más: 262 células en un radio de 3,4, apiladas.
 
 ## 16. Lo que aprendimos: principios
@@ -333,7 +344,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Medidas de rendimiento ruidosas | El panel oculto hacía variar la GPU | Comparar configuraciones alternándolas |
 | Soma gigante | Discos enormes que no se dividen | El soma deja de crecer en su masa de división |
 | Fórmula de orden por tipo mal planteada | Todas las células empujaban hacia dentro | Profundidad objetivo por función |
-| Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Pendiente: tratar los trozos como organismos nuevos (fragmentación) |
+| Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Fragmentación: los trozos menores pasan a ser organismos nuevos |
 
 ## 18. Estado actual y próximos pasos
 
@@ -348,7 +359,6 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 **Lo pendiente:** organismos más grandes que no se partan ni se apilen, y organelas (dominios del mismo tipo).
 
 **Ideas para el siguiente tramo:**
-- tratar los trozos de un organismo como organismos nuevos (reproducción por fragmentación), para que el tamaño adulto se mida bien;
 - una rigidez mayor solo entre células del mismo cuerpo, para que la adhesión fuerte no las apile;
 - una entrada explícita de «profundidad» para la red, de modo que el destino de cada hija dependa de dónde nace, como en un embrión;
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.

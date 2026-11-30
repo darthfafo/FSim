@@ -103,6 +103,7 @@
     typeSorting: 0,       // cada tipo busca su sitio según su función: germen al centro, protección al borde
     lifeCycle: false,     // ciclo de vida: al llegar a su tamaño adulto (gen 13) el organismo suelta propágulos
     adultMin: 15,         // tamaño adulto mínimo (células): el gen añade hasta 300 más
+    fragmentation: false, // los trozos separados de un organismo (menores que el principal) pasan a ser organismos nuevos
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
     sigDecayA: 0.05,
@@ -187,7 +188,7 @@
     // atom (u32 atómicos)
     L.DMG = 0; L.XFER = MAX; L.BINC = 2 * MAX; L.DEM = L.BINC + NB; L.DEP = L.DEM + FN;
     L.SDEP = L.DEP + FN; L.GREF = L.SDEP + 2 * SN; L.GACC = L.GREF + GMAX; L.CTRL = L.GACC + GMAX * 8;
-    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 4; L.CCS = L.CC + MAX; L.MINI = L.CCS + MAX; L.ATOM_N = L.MINI + 4 * MN * MN;
+    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 4; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.ATOM_N = L.MINI + 4 * MN * MN;
     // lists (u32)
     L.FREE = 0; L.BREQ = MAX; L.GFREE = L.BREQ + BCAP;
     L.GALLOC = L.GFREE + GMAX; L.BSTART = L.GALLOC + GMAX; L.CKEY = L.BSTART + NB + 1;
@@ -291,6 +292,7 @@ const C_SORTN: u32 = 11u;
 const NONE: u32 = 0xFFFFFFFFu;
 const CC: u32 = ${L.CC}u;
 const CCS: u32 = ${L.CCS}u;
+const BMX: u32 = ${L.BMX}u;
 const MINI: u32 = ${L.MINI}u;
 const MN: u32 = ${MN}u;
 `;
@@ -320,7 +322,7 @@ struct Params {
   gape: f32, exposure: f32, gapeCap: f32, miniMode: f32,
   germline: f32, somaBonus: f32, germCohesion: f32, bodyGap: f32,
   somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
-  lifeCycle: f32, adultMin: f32, pad19: f32, pad20: f32,
+  lifeCycle: f32, adultMin: f32, fragmentation: f32, pad20: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -539,6 +541,29 @@ fn upk(x: f32) -> vec2f { return unpack2x16float(bitcast<u32>(x)); }
   if (i >= MAXC || metaB[i].w == 0u) { return; }
   let w = unpack2x16float(bitcast<u32>(cells[RAUX + i].w));
   cells[RAUX + i].w = auxW(w.x, bodySize(i));
+}
+// Fragmentación: para cada organismo se anota su trozo conectado más grande; los trozos menores
+// pasan a ser organismos nuevos (el principal conserva su identificador y su color).
+fn bidSlot(b: u32) -> u32 { return pcg(b) & (MAXC - 1u); }
+@compute @workgroup_size(${WG}) fn fragClear(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x < MAXC) { atomicStore(&atom[BMX + gid.x], 0u); }
+}
+@compute @workgroup_size(${WG}) fn fragMax(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= MAXC || metaB[i].w == 0u) { return; }
+  let b = bitcast<u32>(cells[RAUX + i].z);
+  atomicMax(&atom[BMX + bidSlot(b)], atomicLoad(&atom[CCS + ccRoot(i)]));
+}
+@compute @workgroup_size(${WG}) fn fragSplit(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= MAXC || metaB[i].w == 0u) { return; }
+  let b = bitcast<u32>(cells[RAUX + i].z);
+  let r = ccRoot(i);
+  if (atomicLoad(&atom[CCS + r]) < atomicLoad(&atom[BMX + bidSlot(b)])) {
+    // Identificador nuevo del trozo, igual para todas sus células (bits 29–30 = 01: nunca forma NaN).
+    let nb = (pcg(b ^ pcg(r + 0x9E3779B9u)) & 0x1FFFFFFFu) | 0x20000000u;
+    cells[RAUX + i].z = bitcast<f32>(nb);
+  }
 }
 @compute @workgroup_size(${WG}) fn ccCount(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x;
@@ -1729,6 +1754,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickWrite', 1],
     ['clearGacc', WG], ['genomeAccum', WG], ['genomeSummary', WG],
     ['ccInit', WG], ['ccHook', WG], ['ccJump', WG], ['ccCount', WG], ['ccSize', WG],
+    ['fragClear', WG], ['fragMax', WG], ['fragSplit', WG],
     ['miniClear', WG], ['miniAccum', WG],
   ];
 
@@ -2045,7 +2071,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[96] = p.gape || 0; f[97] = p.exposure || 0; f[98] = p.gapeCap || 0; f[99] = this.miniMode || 0;
       f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = p.bodyGap || 0;
       f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
-      f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = 0; f[111] = 0;
+      f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2076,7 +2102,10 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       if (sizes >= 0 && this.p.bodies) {
         if (sizes === 0) this.dispatch(pass, 'ccInit', L.MAX);
         if (sizes <= 4) { this.dispatch(pass, 'ccHook', L.MAX); this.dispatch(pass, 'ccJump', L.MAX); }
-        if (sizes === 4) { this.dispatch(pass, 'ccJump', L.MAX); this.dispatch(pass, 'ccCount', L.MAX); this.dispatch(pass, 'ccSize', L.MAX); }
+        if (sizes === 4) {
+          this.dispatch(pass, 'ccJump', L.MAX); this.dispatch(pass, 'ccCount', L.MAX); this.dispatch(pass, 'ccSize', L.MAX);
+          if (this.p.fragmentation) { this.dispatch(pass, 'fragClear', L.MAX); this.dispatch(pass, 'fragMax', L.MAX); this.dispatch(pass, 'fragSplit', L.MAX); }
+        }
       }
       this.dispatch(pass, 'think', L.MAX);
       this.dispatch(pass, 'shareFood', L.FN);

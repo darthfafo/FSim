@@ -101,6 +101,7 @@ Parámetros experimentales del motor (por defecto apagados; se cambian desde la 
 | `openFunctions` | Cada tipo de soma reparte protección / absorción / movimiento según 3 genes (rendimiento convexo, w^1,5) | La evolución inventa especialistas propios |
 | `typeCohesion` | Genes de cohesión por tipo: mismo tipo del mismo cuerpo se pega y compacta más | Sin organelas medibles todavía |
 | `typeSorting` | Cada tipo busca su profundidad según su función (germen al centro, protección al borde) | Con adhesión 3 y uniones 0,9, el soma queda hacia fuera del germen (+0,19/+0,23 de radio frente a ≈0 sin orden) |
+| `fragmentation` | Los trozos separados de un organismo (menores que el principal) pasan a ser organismos nuevos | El doble de células en organismos de ≥ 20 (~30 % frente a ~14 %) y el soma más hacia fuera; los organismos siguen siendo de tamaño medio |
 | `lifeCycle`, `adultMin` | Sólo al llegar al tamaño adulto (gen heredable, mínimo `adultMin`) el organismo suelta propágulos; la red ya no suelta hijas antes | Más soma y más organismos mixtos; el tamaño no sube porque los organismos se rompen antes |
 | `bodyGap` | Borde entre organismos: células de cuerpos distintos se repelen antes de tocarse | Con 0,8, la mitad de las células en organismos separados y ~3–4 veces más organismos con capas |
 | `germCohesion` | Adhesión extra germen–germen (adhesión diferencial de Steinberg) | Con 1, unas 3 veces más organismos con núcleo de germen y borde de soma; con 2 los organismos se aprietan y la multicelularidad cae |

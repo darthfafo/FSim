@@ -12,7 +12,7 @@ timeline
   30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
   30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
   30 nov, tarde : Online : Núcleos más claros
-  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio
+  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes
 ```
 
 ## Índice
@@ -312,7 +312,22 @@ En pantalla aparecen **anillos cerrados de soma**, protección (azul) y absorci�
 
 Hay organismos más numerosos y mejor ordenados, pero no mucho más grandes ni más variados; en pantalla el cambio es pequeño. Quedó activada en «Organismos complejos».
 
-**Lo que sigue pendiente:** organismos grandes y redondos con interior. Con adhesión fuerte, algunos se compactan de más: 262 células en un radio de 3,4, apiladas.
+**Rigidez dentro del cuerpo.** Con adhesión fuerte las células se apilaban: 262 células en un radio de 3,4. Ahora, entre células del mismo cuerpo, la repulsión es más rígida: se tocan pero no se superponen. Con dos semillas:
+
+| | Rigidez normal | Rigidez ×3,5 |
+|---|---|---|
+| Apilamiento (1 = sin superponer) | 2,6–3,3 | **0,9–1,2** |
+| Mediana de tamaño | 9–13 | **20–27** |
+| Células en organismos | 17–57 % | **59–70 %** |
+| En organismos de 20 o más | 4–41 % | **49–64 %** |
+| Soma hacia fuera | −0,10 a +0,20 | +0,23 en una semilla, ~0 en la otra |
+| Tipos por organismo | 2,4–3,2 | 1,8–1,9 |
+
+Por fin los organismos crecen, al doble, y dejan de ser pilas; en pantalla se ven regiones definidas de germen y de soma. El precio: algo menos de variedad y un orden por tipo que no siempre se mantiene. Quedó activada en «Organismos complejos».
+
+![Tejido sin apilar: masas de germen (ámbar) y de soma (violeta y azul)](docs/bitacora/22-tejido-sin-apilar.jpg)
+
+**Lo que sigue pendiente:** que con organismos de este tamaño el orden por tipo sea robusto en todas las semillas, y organelas.
 
 ## 16. Lo que aprendimos: principios
 
@@ -354,12 +369,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - un panel de datos, un minimapa y una interfaz para el celular;
 - un laboratorio para repetir cada experimento.
 
-**Lo conseguido en el último tramo:** con tejido cohesivo, cada tipo ya ocupa su sitio (germen dentro, soma fuera), y aparecen anillos de soma como membranas.
+**Lo conseguido en el último tramo:**
+- Con tejido cohesivo, cada tipo ya ocupa su sitio: germen dentro, soma fuera. Aparecen anillos de soma como membranas.
+- Con fragmentación y más rigidez dentro del cuerpo, los organismos duplican su tamaño (mediana 20–27) y dejan de apilarse.
 
-**Lo pendiente:** organismos más grandes que no se partan ni se apilen, y organelas (dominios del mismo tipo).
+**Lo pendiente:** que el orden por tipo sea robusto con organismos de este tamaño (hoy se mantiene en una de dos semillas), y organelas (dominios del mismo tipo).
 
 **Ideas para el siguiente tramo:**
-- una rigidez mayor solo entre células del mismo cuerpo, para que la adhesión fuerte no las apile;
 - una entrada explícita de «profundidad» para la red, de modo que el destino de cada hija dependa de dónde nace, como en un embrión;
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.
 

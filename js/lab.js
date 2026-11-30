@@ -152,6 +152,7 @@
     }
     sizes.sort((a, b) => a - b);
     let rings = 0, inNucRings = 0, inGL = 0, nGL = 0, somaAll = 0;
+    const packs = [];
     const gl = [];
     // Tipos celulares (2 bits altos de la generación): 0 germen, 1 coraza, 2 absorbente, 3 motora.
     const fateAll = [0, 0, 0, 0];
@@ -210,6 +211,9 @@
       const elong = Math.sqrt(Math.max(tr / 2 - disc, 0) / Math.max(tr / 2 + disc, 1e-9));
       const sorted = Array.from(rad).sort((a, b) => a - b);
       const r90 = sorted[Math.floor(sorted.length * 0.9)] || 1;
+      // Apilamiento: área de las células / área del círculo que las contiene (> 1 = superpuestas).
+      let ar = 0; for (const k of mem) ar += Rr[k] * Rr[k];
+      packs.push(ar * 0.9 / Math.max(r90 * r90, 1));
 
       // Anillo hueco con otro linaje dentro: «membrana» de un linaje y «núcleo» de otro.
       const ownInner = sorted.filter(v => v < 0.35 * r90).length / mem.length;
@@ -335,6 +339,7 @@
       orgs: orgs.length, layered: orgs.filter(g => g.layered).length,
       fOrg: +fOrg.toFixed(3), fLayered: +fLay.toFixed(3), meanD: +meanD.toFixed(2),
       fSoma: +(n ? somaAll / n : 0).toFixed(3), nGL,
+      packing: packs.length ? +packs.sort((a, b) => a - b)[packs.length >> 1].toFixed(2) : 0,
       fates: fateAll.map(v => +(n ? v / n : 0).toFixed(3)),
       typesPerOrg: +(typeOrgs ? typeSum / typeOrgs : 0).toFixed(2), typeHist, f3types: +(n ? inTri / n : 0).toFixed(3),
       rimShare: fateRim.map((v, k) => (fateRimN[k] ? +(v / fateRimN[k]).toFixed(2) : null)),

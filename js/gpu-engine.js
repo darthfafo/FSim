@@ -104,6 +104,7 @@
     lifeCycle: false,     // ciclo de vida: al llegar a su tamaño adulto (gen 13) el organismo suelta propágulos
     adultMin: 15,         // tamaño adulto mínimo (células): el gen añade hasta 300 más
     fragmentation: false, // los trozos separados de un organismo (menores que el principal) pasan a ser organismos nuevos
+    mateStiffness: 0,     // rigidez extra entre células del mismo cuerpo: la adhesión fuerte no las apila
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
     sigDecayA: 0.05,
@@ -322,7 +323,7 @@ struct Params {
   gape: f32, exposure: f32, gapeCap: f32, miniMode: f32,
   germline: f32, somaBonus: f32, germCohesion: f32, bodyGap: f32,
   somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
-  lifeCycle: f32, adultMin: f32, fragmentation: f32, pad20: f32,
+  lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -755,7 +756,9 @@ fn thinkCell(i: u32, thinkNow: bool) {
         let rr = (ri + RADIUS_K * sqrt(mj)) * select(1.0, 1.0 / (1.0 + 0.3 * P.typeCohesion * myCoh), sameT);
         let dist = sqrt(d2) + 1e-5;
         if (dist < rr) {
-          let r = d * (P.stiffness * (rr - dist) / dist);
+          // Dentro del mismo cuerpo, más rígidas: se tocan sin apilarse aunque la adhesión sea fuerte.
+          let stiff = P.stiffness * select(1.0, 1.0 + P.mateStiffness, mate && bodyMode);
+          let r = d * (stiff * (rr - dist) / dist);
           sep -= r;
           push -= r;
           pressure += (rr - dist) / rr;
@@ -2071,7 +2074,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[96] = p.gape || 0; f[97] = p.exposure || 0; f[98] = p.gapeCap || 0; f[99] = this.miniMode || 0;
       f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = p.bodyGap || 0;
       f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
-      f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = 0;
+      f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 

@@ -1,18 +1,17 @@
 # Bitácora de FSim
 
-**Del punto que come al organismo con línea germinal.** Diario del recorrido de la simulación, del 29 al 30 de noviembre de 2026: qué buscábamos en cada etapa, qué construimos, qué salió (con números), qué no salió y qué aprendimos.
+**Del punto que come al organismo con línea germinal.** Diario del recorrido de la simulación: qué buscábamos en cada etapa, qué construimos, qué salió (con números), qué no salió y qué aprendimos.
 
 Versión online: https://darthfafo.github.io/FSim/ · Documentación técnica: [README.md](README.md)
 
 ```mermaid
 timeline
   title Recorrido de FSim
-  29 nov, noche : Prototipo en CPU
-  30 nov, madrugada : WebGPU y redes neuronales : Dinámicas del vídeo 2 : Optimización y datos
-  30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
-  30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
-  30 nov, tarde : Online : Núcleos más claros
-  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos : Orden por tipo robusto : Intercambio de vecinas : Soma que se divide : Tejidos en su sitio
+  Los comienzos : Prototipo en CPU : WebGPU y redes neuronales : Dinámicas del vídeo 2 : Optimización y datos
+  Forma : Buscando membrana y núcleo : Organismos como unidad : El tamaño importa : Visor y rendimiento
+  División del trabajo : Línea germinal : Online : Núcleos más claros : Tipos de soma
+  Complejidad : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos
+  Tejidos : Orden por tipo robusto : Intercambio de vecinas : Soma que se divide : Tejidos en su sitio
 ```
 
 ## Índice
@@ -45,8 +44,6 @@ timeline
 
 ## 1. El encargo
 
-*29 de noviembre, noche.*
-
 La idea: un visualizador en el navegador de formas de vida unicelulares, «pequeños puntos en el espacio», que evolucionan unas contra otras con un objetivo simple: **alimentarse, crecer y reproducirse**.
 
 Hubo dos referencias en vídeo, que no están en el repositorio:
@@ -57,8 +54,6 @@ Hubo dos referencias en vídeo, que no están en el repositorio:
 El requisito que marcó todo lo que vino después: **las dinámicas del segundo vídeo tenían que aparecer también.**
 
 ## 2. Primer prototipo en CPU
-
-*29 de noviembre, 23:38.*
 
 **Qué construimos:**
 - **El mundo:** JavaScript puro con un canvas 2D y entre 3 y 15 mil células. Hay un campo de nutrientes que se regenera, con manchas fértiles que se desplazan y estaciones.
@@ -71,8 +66,6 @@ El requisito que marcó todo lo que vino después: **las dinámicas del segundo 
 
 ## 3. El salto a WebGPU
 
-*30 de noviembre, madrugada.*
-
 Para acercarse al millón de células, todo pasó a la GPU.
 
 - **Mundos de 512, 768 y 1024**, con hasta 262 mil, 524 mil y 1 millón de células.
@@ -84,8 +77,6 @@ Para acercarse al millón de células, todo pasó a la GPU.
 ![Zoom: las células como discos](docs/bitacora/04-zoom-discos.jpg)
 
 ## 4. Las dinámicas del segundo vídeo
-
-*30 de noviembre, madrugada.*
 
 **La pregunta:** ¿qué permitiría que aparecieran membranas, anillos, espumas y organismos? Respondimos añadiendo ingredientes, no programando las formas:
 
@@ -104,8 +95,6 @@ Para acercarse al millón de células, todo pasó a la GPU.
 ![Laberinto reticulado](docs/bitacora/03-webgpu-laberinto.jpg)
 
 ## 5. Optimización y visualización de datos
-
-*30 de noviembre, madrugada.*
 
 **Rendimiento**, medido pasada a pasada con `timestamp-query` en la GPU:
 
@@ -140,8 +129,6 @@ También hubo 7 escenarios: Equilibrado, Sopa primordial, Escasez, Archipiélago
 
 ## 6. Buscando membrana y núcleo
 
-*30 de noviembre, mañana.*
-
 **El objetivo:** organismos con una membrana (un borde distinto) y un núcleo (un centro distinto).
 
 **El método:** construimos un laboratorio ([js/lab.js](js/lab.js)). Corre el motor sin dibujar, lee el estado de la GPU y mide tres cosas: los cuerpos (parientes en contacto), si su borde se comporta distinto del interior y si hay capas.
@@ -164,8 +151,6 @@ También hubo 7 escenarios: Equilibrado, Sopa primordial, Escasez, Archipiélago
 
 ## 7. Organismos que se reproducen como unidad
 
-*30 de noviembre, mañana.*
-
 **Modo cuerpos:** cada célula lleva el identificador de su organismo.
 - **Dentro del cuerpo:** sólo se pega, comparte energía y se defiende con las células de su mismo cuerpo.
 - **Propágulo:** una salida nueva de la red decide si la hija funda otro organismo.
@@ -180,8 +165,6 @@ También hubo 7 escenarios: Equilibrado, Sopa primordial, Escasez, Archipiélago
 
 ## 8. Que el tamaño importe
 
-*30 de noviembre, mediodía.*
-
 Nada premiaba ser grande, así que probamos la hipótesis de la depredación: en el laboratorio, el alga *Chlorella* se volvió multicelular frente a un depredador que sólo traga presas pequeñas (Boraas y otros, 1998).
 
 - **Boca:** una depredadora muerde de lleno sólo organismos de hasta el doble de su tamaño.
@@ -195,8 +178,6 @@ Nada premiaba ser grande, así que probamos la hipótesis de la depredación: en
 
 ## 9. El visor: sin franjas, con mapa y más rápido
 
-*30 de noviembre, mediodía.*
-
 - **Vista sin franjas:** el mundo cubre todo el escenario. Como es un toro, el lado menor muestra una parte.
 - **Minimapa:** todo el mundo, calculado en la GPU con el modo de color actual, y el rectángulo de la vista, que cruza los bordes. Se mueve con clic o arrastre.
 - **Rendimiento:**
@@ -208,8 +189,6 @@ Nada premiaba ser grande, así que probamos la hipótesis de la depredación: en
 ![Minimapa (ampliado para la prueba): el rectángulo cruza los bordes del mundo](docs/bitacora/16-minimapa.jpg)
 
 ## 10. La línea germinal
-
-*30 de noviembre, mediodía.*
 
 Al dividirse, la red de la madre decide si la hija es **soma** o **germen**. El soma no se divide, recibe menos daño y gasta menos; el germen es el único que se reproduce. Quien funda un organismo es siempre germen.
 
@@ -226,13 +205,9 @@ La relación de las volvocales, más soma en organismos más grandes, apareció 
 
 ## 11. Online
 
-*30 de noviembre, 15:40.*
-
 El proyecto se subió a GitHub y se publicó con GitHub Pages: https://darthfafo.github.io/FSim/. Cada cambio posterior se publica con un commit en `main`.
 
 ## 12. Núcleos más frecuentes y más visibles
-
-*30 de noviembre, tarde.*
 
 - **El problema visual:** «se ve todo blanco». El germen se dibujaba casi blanco y, a vista completa, muchas células se suman en un píxel. Ahora germen y soma llevan el color de su organismo, y luego el soma pasó a usar el color complementario.
 - **Adhesión diferencial** (Steinberg): el germen se pega más al germen, se agrupa en el centro y empuja el soma al borde. Aparecen unas 3 veces más organismos con núcleo y membrana.
@@ -242,8 +217,6 @@ El proyecto se subió a GitHub y se publicó con GitHub Pages: https://darthfafo
 ![Núcleo rosado con anillo turquesa (color complementario)](docs/bitacora/18-complementario.jpg)
 
 ## 13. Tipos de soma
-
-*30 de noviembre, 19:00.*
 
 El soma puede especializarse en tres oficios, y la madre elige el de cada hija:
 - **Coraza:** recibe menos daño.
@@ -258,8 +231,6 @@ La complejidad se mide como el **número de tipos celulares que conviven en un o
 ![Tipos celulares: ámbar germen, azul coraza, verde absorbente, magenta motora](docs/bitacora/19-tipos-celulares.jpg)
 
 ## 14. Funciones abiertas, ciclo de vida y el lugar de cada tipo
-
-*30 de noviembre, noche.*
 
 Cada genoma ganó 16 genes de forma y función:
 - la cohesión de cada tipo celular;
@@ -281,8 +252,6 @@ Ninguno produjo capas ni organelas medibles. El soma queda apenas más en el bor
 ![FSim en el celular](docs/bitacora/20-celular.jpg)
 
 ## 15. Organismos más cohesivos: cada tipo en su sitio
-
-*30 de noviembre, noche.*
 
 **El diagnóstico:** ¿por qué los organismos no crecen?
 - **Se parten:** por identificador hay organismos de 8.766 células, pero sus trozos conectados no pasan de 250–600. Como el tamaño adulto se mide por trozo, ninguno lo alcanza.
@@ -336,8 +305,6 @@ Por fin los organismos crecen, al doble, y dejan de ser pilas; en pantalla se ve
 
 ## 16. Ver los organismos y seleccionarlos
 
-*30 de noviembre, noche.*
-
 **El problema, visto desde fuera:** al abrir la versión online «no se ve nada, y no se pueden seleccionar organismos pluricelulares». Tenía tres causas:
 - **La página arrancaba en «Equilibrado»,** un escenario sin organismos: todo lo de las etapas 7 a 15 sólo aparecía eligiendo otro escenario.
 - **Con zoom, el tejido era una mancha.** Las células se dibujaban con mezcla aditiva (cada una suma su luz), pensada para ver un millón de puntos desde lejos. En un organismo apretado, los discos se solapan, la luz se suma y todo se funde en un amarillo borroso.
@@ -361,8 +328,6 @@ Por fin los organismos crecen, al doble, y dejan de ser pilas; en pantalla se ve
 - Hay organismos de más de 400 células con germen y dos tipos de soma, y también organismos «estériles», todo soma y sin germen: un callejón sin salida, porque el soma no se divide.
 
 ## 17. Revisión de la interfaz y orden por tipo en todas las semillas
-
-*30 de noviembre, noche.*
 
 **¿Los controles cambian la simulación en marcha?** Sí. Lo comprobamos uno por uno:
 - se movió cada deslizador y cada casilla y se leyó el parámetro que llega a la GPU (15 de 15 cambian en vivo);
@@ -395,8 +360,6 @@ Es lo que pedía la adhesión diferencial de Steinberg: que las células puedan 
 
 ## 18. Intercambio de vecinas: organelas
 
-*30 de noviembre, noche.*
-
 **La idea.** En un tejido rígido una célula no puede adelantarse a sus vecinas, y los dominios de un mismo tipo (organelas) no llegan a formarse. Los tejidos reales se reordenan intercambiando vecinas (transiciones T1), y el modelo de Potts de Graner y Glazier lo simula intercambiando sitios.
 
 **Cómo es en la GPU:**
@@ -427,8 +390,6 @@ Es lo que pedía la adhesión diferencial de Steinberg: que las células puedan 
 
 ## 19. Soma que se divide
 
-*30 de noviembre, noche.*
-
 **La hipótesis.** Si el soma nunca se divide, cada célula de soma nace junto a una madre de germen, en cualquier parte del organismo, y hay que juntarlas después. Si pudiera dividirse unas pocas veces, como las células madre de un tejido, cada grupo crecería en su sitio.
 
 **Cómo es:**
@@ -456,8 +417,6 @@ En pantalla, sin embargo, aparecen grupos más grandes. Por ejemplo, un organism
 ![Con 4 divisiones del soma: un organismo de 113 células con un dominio grande de soma motor (magenta) y el germen (ámbar) del otro lado](docs/bitacora/26-soma-que-se-divide.jpg)
 
 ## 20. El soma se divide sólo en su sitio
-
-*30 de noviembre, noche.*
 
 **La idea.** El soma que se dividía en el interior del organismo se quedaba ahí y deshacía el orden. Combinamos las dos cosas: una célula de soma sólo puede dividirse si no está más adentro de la profundidad que le toca según su función. Es la misma profundidad que usa el orden por tipo, estimada por cuán asimétricos están sus parientes. Así cada tejido crece donde debe estar, como en un embrión, donde las células madre se dividen en su nicho.
 

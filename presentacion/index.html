@@ -273,7 +273,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
       <div class="stat"><div class="n">1.000.000</div><div class="t">células simuladas a la vez, cada una con física, metabolismo y red neuronal</div></div>
       <div class="stat"><div class="n grad">24→24→14</div><div class="t">neuronas por genoma: lo que ve, lo que piensa y lo que hace cada célula</div></div>
       <div class="stat"><div class="n">0</div><div class="t">líneas de código que digan «armá un organismo»</div></div>
-      <div class="stat"><div class="n">20</div><div class="t">etapas en dos días, de un punto que come a tejidos ordenados</div></div>
+      <div class="stat"><div class="n">20</div><div class="t">etapas, de un punto que come a tejidos ordenados</div></div>
     </div>
 
     <!-- ── Qué es ───────────────────────────────────────────────────── -->
@@ -319,95 +319,95 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
     <section class="s" id="historia">
       <div class="eyebrow rv">Cómo evolucionó la simulación</div>
       <h2 class="rv">De un puntito que come<br>a <span class="grad">organismos con tejidos</span>.</h2>
-      <p class="sub rv">Dos días, muchas pruebas y bastantes errores. Así fue creciendo, etapa por etapa (la versión larga, con todos los números, está en la <a href="https://github.com/darthfafo/FSim/blob/main/BITACORA.md">bitácora</a>).</p>
+      <p class="sub rv">Muchas pruebas y bastantes errores. Así fue creciendo, etapa por etapa (la versión larga, con todos los números, está en la <a href="https://github.com/darthfafo/FSim/blob/main/BITACORA.md">bitácora</a>).</p>
 
       <div class="tl">
         <div class="step rv"><div class="dot">01</div><div class="box"><div class="tx">
-          <div class="when">29 nov · 23:38</div>
+          <div class="when">El comienzo</div>
           <h3>El primer caldo, en CPU</h3>
           <p>Unos miles de puntos en un canvas: comen de un campo de nutrientes que se regenera, crecen, se dividen con mutaciones y mueren. Ya se ven colonias que avanzan en oleadas.</p>
           <div class="take"><span class="chip">7 genes</span><span class="chip">estaciones</span><span class="chip">manchas fértiles</span></div>
         </div><img src="../docs/bitacora/01-cpu-prototipo.jpg" alt="Prototipo en CPU: colonias por linaje" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">02</div><div class="box"><div class="tx">
-          <div class="when">30 nov · madrugada</div>
+          <div class="when">Escala</div>
           <h3>Salto a la GPU y cerebros neuronales</h3>
           <p>Hasta un millón de células. Cada genoma pasa a ser una red neuronal; aparecen la memoria, las señales químicas y la adhesión. Salen laberintos, franjas tipo Turing y ciclos depredador–presa.</p>
           <div class="take"><span class="chip ok">reacción–difusión</span><span class="chip ok">Lotka–Volterra</span><span class="chip">WebGPU</span></div>
         </div><img src="../docs/bitacora/03-webgpu-laberinto.jpg" alt="Laberinto reticulado de células" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">03</div><div class="box"><div class="tx">
-          <div class="when">30 nov · madrugada</div>
+          <div class="when">Velocidad</div>
           <h3>Más rápido y con datos</h3>
           <p>Red desenrollada, rejilla espacial por suma prefija y reordenación en memoria: el tick baja de 15,7 a 12,1 ms y el dibujo de 13,6 a 3 ms. Se suman gráficas de población, linajes (Muller) y rasgos.</p>
           <div class="take"><span class="chip">−23 % por tick</span><span class="chip">Muller</span><span class="chip">espacio de fases</span></div>
         </div><img src="../docs/bitacora/05-panel-datos.jpg" alt="Panel de datos con gráficas de población y linajes" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">04</div><div class="box"><div class="tx">
-          <div class="when">30 nov · mañana</div>
+          <div class="when">Forma</div>
           <h3>Buscando membrana y núcleo</h3>
           <p>50 combinaciones de parámetros y nada: pegarse era gratis, así que todas lo hacían igual. El truco vino de otro lado: colorear por <em>estado interno</em> y darles una señal de quórum. Aparecen zonas concéntricas, como un embrión.</p>
           <div class="take"><span class="chip no">parámetros solos</span><span class="chip ok">información posicional</span></div>
         </div><img src="../docs/bitacora/11-zonacion-radial.jpg" alt="Zonación radial: centro, anillo y exterior" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">05</div><div class="box"><div class="tx">
-          <div class="when">30 nov · mañana</div>
+          <div class="when">Organismos</div>
           <h3>Organismos que se reproducen como unidad</h3>
           <p>Cada célula sabe a qué cuerpo pertenece. Solo se pega y comparte con los suyos; para fundar otro, suelta un propágulo. Con un cuello de botella cada organismo es un clon, y cooperar empieza a pagar.</p>
           <div class="take"><span class="chip ok">45–70 % en organismos</span><span class="chip ok">regla de Hamilton</span></div>
         </div><img src="../docs/bitacora/12-multicelulares.jpg" alt="Organismos multicelulares: racimos y rosetas" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">06</div><div class="box"><div class="tx">
-          <div class="when">30 nov · mediodía</div>
+          <div class="when">Tamaño</div>
           <h3>Que el tamaño importe</h3>
           <p>Como el alga <em>Chlorella</em> en el laboratorio: un depredador que solo traga presas chicas empuja a juntarse. Con boca y refugio de tamaño, la multicelularidad trepa al 70–95 %.</p>
           <div class="take"><span class="chip ok">Boraas 1998</span><span class="chip">componentes conexas en GPU</span></div>
         </div><img src="../docs/bitacora/13-boca-refugio.jpg" alt="Una comunidad de organismos con refugio de tamaño" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">07</div><div class="box"><div class="tx">
-          <div class="when">30 nov · mediodía</div>
+          <div class="when">División del trabajo</div>
           <h3>La línea germinal</h3>
           <p>La madre decide si la hija es <em>soma</em> (no se reproduce, aguanta más) o <em>germen</em>. El soma egoísta desapareció; el que cede su excedente al cuerpo, se quedó. Primer núcleo de germen rodeado de soma.</p>
           <div class="take"><span class="chip no">soma egoísta</span><span class="chip ok">soma que comparte</span><span class="chip ok">Weismann</span></div>
         </div><img src="../docs/bitacora/14-germen-soma.jpg" alt="Núcleo de germen rodeado de soma" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">08</div><div class="box"><div class="tx">
-          <div class="when">30 nov · tarde</div>
+          <div class="when">Visibilidad</div>
           <h3>Online y núcleos más visibles</h3>
           <p>Sube a GitHub Pages. El germen se pega más al germen (Steinberg) y se mete al centro; un borde separa organismos. Tres veces más organismos con núcleo y membrana.</p>
           <div class="take"><span class="chip ok">adhesión diferencial</span><span class="chip">×3 núcleos</span></div>
         </div><img src="../docs/bitacora/18-complementario.jpg" alt="Núcleo rosado con anillo turquesa" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">09</div><div class="box"><div class="tx">
-          <div class="when">30 nov · noche</div>
+          <div class="when">Especialización</div>
           <h3>Oficios: coraza, absorbente, motora</h3>
           <p>El soma se especializa, y después sus funciones se vuelven genes: la evolución inventa sus propios especialistas. Con un ciclo de vida a lo <em>Volvox</em>, los organismos con varios tipos pasan de cientos a más de mil.</p>
           <div class="take"><span class="chip ok">funciones abiertas</span><span class="chip ok">ciclo de vida</span><span class="chip no">cada tipo en su sitio (todavía)</span></div>
         </div><img src="../docs/bitacora/19-tipos-celulares.jpg" alt="Tipos celulares en colores" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">10</div><div class="box"><div class="tx">
-          <div class="when">30 nov · noche</div>
+          <div class="when">Cohesión</div>
           <h3>Organismos más grandes y firmes</h3>
           <p>Se partían y se los comían. Fragmentación (los trozos sueltos pasan a ser organismos nuevos) y más rigidez adentro del cuerpo: el doble de tamaño y sin pilas de células.</p>
           <div class="take"><span class="chip ok">mediana 20–27 células</span><span class="chip ok">sin apilar</span></div>
         </div><img src="../docs/bitacora/22-tejido-sin-apilar.jpg" alt="Tejido de germen y soma sin apilar" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">11</div><div class="box"><div class="tx">
-          <div class="when">30 nov · noche</div>
+          <div class="when">Interfaz</div>
           <h3>Verlos y agarrarlos</h3>
           <p>«No se ve nada», dijo alguien con razón. Ahora arranca en organismos complejos, de cerca cada célula es un disco opaco con membrana y núcleo, y un clic selecciona el organismo entero.</p>
           <div class="take"><span class="chip">selección en GPU</span><span class="chip">seguimiento</span></div>
         </div><img src="../docs/bitacora/23-organismo-seleccionado.jpg" alt="Un organismo seleccionado con su tarjeta" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">12</div><div class="box"><div class="tx">
-          <div class="when">30 nov · noche</div>
+          <div class="when">Orden</div>
           <h3>Cada tipo en su sitio</h3>
           <p>El tejido estaba trabado. Con contactos blandos entre tipos distintos y más pegote entre iguales, el germen queda adentro y el soma afuera en todas las semillas.</p>
           <div class="take"><span class="chip ok">soma afuera: 3 de 3</span><span class="chip no">entrada de profundidad</span></div>
         </div><img src="../docs/bitacora/25-germen-dentro-soma-fuera.jpg" alt="Germen ámbar adentro y soma azul y magenta afuera" loading="lazy"></div></div>
 
         <div class="step rv"><div class="dot">13</div><div class="box"><div class="tx">
-          <div class="when">30 nov · noche</div>
+          <div class="when">Tejidos</div>
           <h3>Tejidos: intercambio de vecinas y nichos</h3>
           <p>Vecinas de distinto tipo cambian de lugar si así quedan con los suyos (modelo de Potts). Y el soma puede dividirse un par de veces, pero solo en su sitio, como las células madre. Aparecen franjas de un mismo tipo: organelas.</p>
           <div class="take"><span class="chip ok">organelas en 4 de 4</span><span class="chip ok">16–75 % de soma</span><span class="chip no">temperatura</span></div>

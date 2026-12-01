@@ -106,6 +106,9 @@
     adultMin: 15,         // tamaño adulto mínimo (células): el gen añade hasta 300 más
     fragmentation: false, // los trozos separados de un organismo (menores que el principal) pasan a ser organismos nuevos
     mateStiffness: 0,     // rigidez extra entre células del mismo cuerpo: la adhesión fuerte no las apila
+    depthInput: false,    // la red recibe cuán al borde de su organismo está (en vez del reloj interno)
+    hetSlide: 0,          // contactos entre tipos distintos del mismo cuerpo, menos rígidos: se deslizan y se ordenan
+    homoAdh: 0,           // adhesión extra entre células del mismo tipo (según su gen de cohesión), sin acercarlas más
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
     sigDecayA: 0.05,
@@ -325,6 +328,7 @@ struct Params {
   germline: f32, somaBonus: f32, germCohesion: f32, bodyGap: f32,
   somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
+  depthInput: f32, hetSlide: f32, homoAdh: f32, pad4: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -686,7 +690,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
   let fate = select(0u, mt.z >> 30u, germMode);   // 0 germen, 1–3 tipos de soma
   let soma = fate != 0u;
   let myL = funcLevels(g, fate, P.openFunctions > 0.5);   // protección, absorción, movimiento
-  let myCoh = select(0.0, clamp(gene(g, fate), 0.0, 2.0), germMode && P.typeCohesion > 0.0);
+  let myCoh = select(0.0, clamp(gene(g, fate), 0.0, 2.0), germMode && (P.typeCohesion > 0.0 || P.homoAdh > 0.0));
   let useGape = P.gape > 0.0 && bodyMode;
 
   let m = body.x;
@@ -758,7 +762,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
         let dist = sqrt(d2) + 1e-5;
         if (dist < rr) {
           // Dentro del mismo cuerpo, más rígidas: se tocan sin apilarse aunque la adhesión sea fuerte.
-          let stiff = P.stiffness * select(1.0, 1.0 + P.mateStiffness, mate && bodyMode);
+          let stiff = P.stiffness * select(1.0, 1.0 + P.mateStiffness * select(1.0 - P.hetSlide, 1.0, sameT || !germMode), mate && bodyMode);
           let r = d * (stiff * (rr - dist) / dist);
           sep -= r;
           push -= r;
@@ -774,7 +778,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
           // Adhesión diferencial (Steinberg): germen con germen se pega más → núcleo dentro, soma fuera.
           // Adhesión homotípica: el mismo tipo celular del mismo cuerpo se pega más, según su gen de
           // cohesión. El tipo más cohesivo queda dentro y los tipos forman dominios (organelas).
-          let hom = select(1.0, 1.0 + P.typeCohesion * myCoh, sameT) * select(1.0, 1.0 + P.germCohesion, sameT && fate == 0u);
+          let hom = select(1.0, 1.0 + (P.typeCohesion + P.homoAdh) * myCoh, sameT) * select(1.0, 1.0 + P.germCohesion, sameT && fate == 0u);
           let a = mix(adh, sqrt(adh * nw.y), P.adhMutual) * hom;
           if (a > 0.0) { sep += d * (a * P.adhesion * (dist - rr) / dist); }
         }
@@ -877,7 +881,11 @@ fn thinkCell(i: u32, thinkNow: bool) {
     let i3 = vec4f(tanhs(aC * 0.5), tanhs(dot(aG, fwd)), tanhs(dot(aG, lft)), tanhs(bC * 0.5));
     let i4 = vec4f(tanhs(dot(bG, fwd)), tanhs(dot(bG, lft)), st.z, st.x);
     // Con línea germinal, la última entrada dice si la célula es soma (si no, su edad).
-    let i5 = vec4f(st.y, sin(body.z * 0.07), rnd() * 2.0 - 1.0, select(body.z / P.maxAge, f32(fate) / 3.0, germMode));
+    // Con entrada de profundidad (modo cuerpos), el reloj interno se cambia por «cuán al borde de mi
+    // organismo estoy»: −1 en el centro (parientes en todas direcciones), +1 en el borde o sola.
+    let depthIn = select(1.0, clamp(length(kinV) / (kinL + 1e-3) * 4.0 - 1.0, -1.0, 1.0), nK > 0.0);
+    let clk = select(sin(body.z * 0.07), depthIn, bodyMode && P.depthInput > 0.5);
+    let i5 = vec4f(st.y, clk, rnd() * 2.0 - 1.0, select(body.z / P.maxAge, f32(fate) / 3.0, germMode));
 
     // Red neuronal (código desenrollado, generado en JS).
     let go = g * GV;
@@ -1885,7 +1893,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(112 * 4);
+      this.uData = new ArrayBuffer(116 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(36 * 4);
@@ -1919,7 +1927,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(112 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(116 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -2157,6 +2165,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = p.bodyGap || 0;
       f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
+      f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 

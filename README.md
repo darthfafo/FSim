@@ -60,7 +60,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 | Mutación alta | Evolución rápida e inestable. |
 | Multicelulares | Modo cuerpos con uniones, boca (×2) y refugio de tamaño (100 células): ~70–80 % de las células vive en miles de organismos separados (racimos, rosetas, cuerpos redondos, redes ramificadas) que se reproducen soltando propágulos. Activa el color «Cuerpo». |
 | Línea germinal | Como «Multicelulares», pero la red decide si cada hija es soma (no se divide, recibe un 80 % menos de daño, gasta menos y cede su excedente al cuerpo) o germen. El germen se pega más al germen y se agrupa en el centro; un borde mantiene separados los organismos. Germen con el color de su organismo, soma con el complementario. |
-| Organismos complejos | Línea germinal con tres tipos de soma cuyas funciones evolucionan (proteger, absorber, moverse), ciclo de vida con tamaño adulto heredable, cada tipo buscando su sitio según su función y genes de cohesión para organelas. Activa el color «Tipos». **Es el escenario inicial** si hay WebGPU. |
+| Organismos complejos | Línea germinal con tres tipos de soma cuyas funciones evolucionan (proteger, absorber, moverse), ciclo de vida con tamaño adulto heredable, cada tipo buscando su sitio según su función, con tipos distintos que se deslizan entre sí y el mismo tipo más pegajoso: germen dentro y soma fuera en todas las semillas probadas. Activa el color «Tipos». **Es el escenario inicial** si hay WebGPU. |
 | Organismos | Quórum con toxicidad leve: colonias con zonas concéntricas (centro y borde con células en otro estado), laberintos tipo Turing y campos punteados. Activa el color «Estado». |
 
 ## Colores
@@ -102,6 +102,9 @@ Parámetros experimentales del motor (por defecto apagados; se cambian desde la 
 | `typeCohesion` | Genes de cohesión por tipo: mismo tipo del mismo cuerpo se pega y compacta más | Sin organelas medibles todavía |
 | `typeSorting` | Cada tipo busca su profundidad según su función (germen al centro, protección al borde) | Con adhesión 3 y uniones 0,9, el soma queda hacia fuera del germen (+0,19/+0,23 de radio frente a ≈0 sin orden) |
 | `mateStiffness` | Rigidez extra entre células del mismo cuerpo: la adhesión fuerte no las apila | Con ×3,5: sin apilamiento (1,0 frente a 2,6–3,3), organismos del doble de tamaño (mediana 20–27) y 59–70 % de células en organismos |
+| `hetSlide` | Contactos entre tipos distintos del mismo cuerpo menos rígidos: se deslizan unas junto a otras | Con 0,8 el soma queda hacia fuera en las tres semillas probadas (+0,07 a +0,13); sin él, en una sí y en otra no |
+| `homoAdh` | Adhesión extra entre células del mismo tipo (por su gen de cohesión), sin acercarlas | Con deslizamiento 0,8 y ×3: soma hacia fuera +0,11 a +0,21 en todas las semillas, sin apilar, organismos mayores (mediana 18–31); organelas débiles (0,18 en dos de tres) |
+| `depthInput` | La red recibe cuán al borde de su organismo está (en vez del reloj interno) | Mucho orden en una semilla (+0,26, organelas 0,48) y nada en otra; no está activado en ningún escenario |
 | `fragmentation` | Los trozos separados de un organismo (menores que el principal) pasan a ser organismos nuevos | El doble de células en organismos de ≥ 20 (~30 % frente a ~14 %) y el soma más hacia fuera; los organismos siguen siendo de tamaño medio |
 | `lifeCycle`, `adultMin` | Sólo al llegar al tamaño adulto (gen heredable, mínimo `adultMin`) el organismo suelta propágulos; la red ya no suelta hijas antes | Más soma y más organismos mixtos; el tamaño no sube porque los organismos se rompen antes |
 | `bodyGap` | Borde entre organismos: células de cuerpos distintos se repelen antes de tocarse | Con 0,8, la mitad de las células en organismos separados y ~3–4 veces más organismos con capas |
@@ -160,6 +163,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 ## Controles
 
 - **Rueda / pellizco:** zoom. **Arrastrar** (con «Inspeccionar», o botón derecho / Mayús con cualquier herramienta): mover la cámara. **Doble clic** o `0`: vista completa.
+- **Parámetros en vivo:** todos los deslizadores y casillas de Control cambian la simulación en marcha, sin reiniciar. Sólo «Especies fundadoras», la semilla y el tamaño del mundo se aplican al reiniciar; elegir un escenario reinicia con sus valores.
 - **Vista:** con WebGPU el mundo ocupa todo el escenario, sin franjas: como es un toro, con zoom 1 el lado mayor muestra el mundo entero y en el menor se ve una parte.
 - **Celular:** el panel va debajo del mundo, a todo el ancho. Pellizco con dos dedos: zoom; arrastrar con un dedo: mover; tocar una célula: inspeccionarla. En pantallas pequeñas o táctiles el mundo arranca en 512 (más fluido).
 - **Mapa** (abajo a la derecha): todo el mundo con el modo de color actual y el rectángulo de lo que se está viendo. Clic o arrastre: centra la cámara ahí. Se oculta con «Mapa» en Vista.

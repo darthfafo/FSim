@@ -66,7 +66,7 @@
             <span></span>
           </div>
           <div class="field">
-            <label for="founders">Especies fundadoras <output id="foundersOut"></output></label>
+            <label for="founders" title="Se aplica al reiniciar">Especies fundadoras <span class="muted">(al reiniciar)</span> <output id="foundersOut"></output></label>
             <input id="founders" type="range" min="2" max="40" step="1" value="14">
           </div>
         </section>
@@ -121,6 +121,14 @@
             <input id="typeSorting" type="range" min="0" max="1.5" step="0.05" value="0">
           </div>
           <div class="field gpu-only" hidden>
+            <label for="hetSlide" title="Contactos entre tipos distintos del mismo organismo menos rígidos: las células se deslizan unas junto a otras y cada tipo puede llegar a su sitio">Deslizamiento entre tipos <output id="hetSlideOut"></output></label>
+            <input id="hetSlide" type="range" min="0" max="1" step="0.05" value="0">
+          </div>
+          <div class="field gpu-only" hidden>
+            <label for="homoAdh" title="Las células del mismo tipo se pegan más entre sí (según su gen de cohesión), sin apretarse: dominios de un mismo tipo, como organelas">Adhesión del mismo tipo <output id="homoAdhOut"></output></label>
+            <input id="homoAdh" type="range" min="0" max="6" step="0.25" value="0">
+          </div>
+          <div class="field gpu-only" hidden>
             <label for="somaBonus" title="Cuánto menos daño recibe el soma al ser mordido (y la mitad de eso, cuánto menos gasta en mantenerse)">Ventaja del soma <output id="somaBonusOut"></output></label>
             <input id="somaBonus" type="range" min="0" max="1" step="0.05" value="0.5">
           </div>
@@ -164,7 +172,7 @@
         <details class="group rules">
           <summary>Reglas del modelo</summary>
           <ul class="gpu-only" hidden>
-            <li><b>Cerebro.</b> Cada genoma es una red neuronal (24 entradas → 24 ocultas → 11 salidas). Los clones comparten genoma; al dividirse, a veces la hija recibe una copia mutada.</li>
+            <li><b>Cerebro.</b> Cada genoma es una red neuronal (24 entradas → 24 ocultas → 14 salidas). Los clones comparten genoma; al dividirse, a veces la hija recibe una copia mutada.</li>
             <li><b>Sentidos.</b> Energía, tamaño, nutrientes y su gradiente, vecinas parientes y ajenas, dos señales químicas y su gradiente, daño recibido, memoria, reloj interno, ruido y edad. Todo en su propio marco (delante / izquierda).</li>
             <li><b>Acciones.</b> Avanzar, girar, adherirse a parientes, atacar, compartir energía, emitir la señal A o B, querer dividirse, soltar a la hija (en modo cuerpos) y actualizar dos neuronas de memoria.</li>
             <li><b>Señales.</b> A difunde poco y se degrada rápido; B difunde lejos y dura más: el ingrediente de los patrones tipo Turing.</li>
@@ -172,6 +180,9 @@
             <li><b>Organismos.</b> En modo cuerpos cada célula pertenece a un cuerpo: sólo se pega, comparte energía y se defiende con las de su cuerpo. La red decide si suelta a la hija para fundar otro cuerpo (propágulo); una hija mutante o una célula que se queda sola también empiezan uno. Las uniones hacen que el cuerpo se mueva entero.</li>
             <li><b>Línea germinal.</b> Con organismos y línea germinal, al dividirse la red decide si la hija es soma (no se divide nunca, recibe menos daño y gasta menos) o germen. Es el reparto de tareas de los organismos complejos: unas células se reproducen y otras protegen.</li>
             <li><b>Tipos de soma.</b> Con varios tipos, la madre decide también el oficio de cada hija soma: coraza (menos daño), absorbente (más nutrientes) o motora (más velocidad). Un organismo complejo combina varios.</li>
+            <li><b>Funciones abiertas.</b> Con esta opción cada tipo de soma no tiene un oficio fijo: sus genes reparten su esfuerzo entre proteger, absorber y moverse, y especializarse rinde más (rendimiento convexo). La evolución inventa los oficios.</li>
+            <li><b>Ciclo de vida y tamaño.</b> En «Organismos complejos», un organismo crece hasta su tamaño adulto (heredable) y desde ahí cada hija de su germen sale como propágulo y funda otro. Si un organismo se parte, el trozo menor pasa a ser un organismo nuevo. Dentro del cuerpo las células son más rígidas para no apilarse.</li>
+            <li><b>Orden por tipo.</b> Cada célula estima cuán al borde de su organismo está y busca la profundidad que le toca según su función: germen al centro, protección al borde. Los tipos distintos se deslizan entre sí (contactos más blandos) y los del mismo tipo se pegan más, así que cada tipo llega a su sitio y puede formar dominios.</li>
             <li><b>Quórum.</b> Si se activa, cada célula suelta un poco de B: dentro de una colonia B es máxima en el centro y baja hacia el borde. Es información posicional para la red (como un morfógeno). Si además B es tóxica, el centro cuesta más.</li>
             <li><b>Alimentarse.</b> Absorben nutrientes en proporción a su masa y a (1 − dieta)². Las carnívoras dependen de morder a células de otro linaje.</li>
             <li><b>Reproducirse.</b> Con masa suficiente y si la red «quiere», se divide a lo largo de su eje. La hija hereda la memoria.</li>

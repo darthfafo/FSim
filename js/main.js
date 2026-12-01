@@ -52,8 +52,8 @@
     },
     {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
-      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función y los genes de cohesión pueden agruparlo en organelas. Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
-      p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5 },
+      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función: los tipos distintos se deslizan entre sí y los del mismo tipo se pegan más, así el soma queda hacia fuera y pueden formarse dominios de un tipo (organelas). Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
+      p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3 },
     },
   ];
 
@@ -276,6 +276,8 @@
   $('openFunctions').addEventListener('change', e => { if (engine && 'openFunctions' in engine.p) engine.p.openFunctions = e.target.checked; });
   bindRange('typeSorting', 'typeSorting', v => (v === 0 ? 'no' : v.toFixed(2)), v => { engine.p.typeSorting = v; });
   bindRange('somaTypes', 'somaTypes', v => (v === 1 ? '1 · coraza' : v === 2 ? '2 · + absorbente' : '3 · + motora'), v => { engine.p.somaTypes = v; });
+  bindRange('hetSlide', 'hetSlide', v => (v === 0 ? 'no' : v.toFixed(2)), v => { engine.p.hetSlide = v; });
+  bindRange('homoAdh', 'homoAdh', v => (v === 0 ? 'no' : '×' + v.toFixed(2)), v => { engine.p.homoAdh = v; });
   bindRange('somaBonus', 'somaBonus', v => `×${(1 - v).toFixed(2)} daño`, v => { engine.p.somaBonus = v; });
   bindRange('sigTox', 'sigTox', v => (v === 0 ? 'inocua' : (v * 1000).toFixed(1) + ' ‰'), v => { engine.p.sigTox = v; });
 
@@ -680,7 +682,7 @@
       <div class="orghead"><b>Organismo</b> <span class="mono">#${o.body}</span>
         <button class="x" data-org="close" title="Soltar la selección" aria-label="Soltar la selección">✕</button></div>
       ${dead ? '<p class="note">Murió. Últimos datos:</p>' : state.orgNote ? `<p class="note">${state.orgNote}</p>` : ''}
-      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.adult ? ` · adulto a ${Math.round(o.adult)}` : ''}</div>
+      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
       ${seg.length ? `<div class="orgbar">${seg.join('')}</div>` : ''}
       ${rows.length ? `<ul class="orgtypes">${rows.map(r => `<li${r.n ? '' : ' class="off"'}>
         <span class="sw" style="background:${r.c}"></span><span>${r.label}</span><span class="mono">${r.n}</span>

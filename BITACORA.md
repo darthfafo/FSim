@@ -12,7 +12,7 @@ timeline
   30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
   30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
   30 nov, tarde : Online : Núcleos más claros
-  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos
+  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos : Orden por tipo robusto
 ```
 
 ## Índice
@@ -33,9 +33,10 @@ timeline
 14. [Funciones abiertas, ciclo de vida y el lugar de cada tipo](#14-funciones-abiertas-ciclo-de-vida-y-el-lugar-de-cada-tipo)
 15. [Organismos más cohesivos: cada tipo en su sitio](#15-organismos-más-cohesivos-cada-tipo-en-su-sitio)
 16. [Ver los organismos y seleccionarlos](#16-ver-los-organismos-y-seleccionarlos)
-17. [Lo que aprendimos: principios](#17-lo-que-aprendimos-principios)
-18. [Trampas y errores](#18-trampas-y-errores)
-19. [Estado actual y próximos pasos](#19-estado-actual-y-próximos-pasos)
+17. [Revisión de la interfaz y orden por tipo en todas las semillas](#17-revisión-de-la-interfaz-y-orden-por-tipo-en-todas-las-semillas)
+18. [Lo que aprendimos: principios](#18-lo-que-aprendimos-principios)
+19. [Trampas y errores](#19-trampas-y-errores)
+20. [Estado actual y próximos pasos](#20-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -356,7 +357,40 @@ Por fin los organismos crecen, al doble, y dejan de ser pilas; en pantalla se ve
 - Más adelante, uno de 155 células se partió en uno de 76 y siguió estable durante 1.000 ticks.
 - Hay organismos de más de 400 células con germen y dos tipos de soma, y también organismos «estériles», todo soma y sin germen: un callejón sin salida, porque el soma no se divide.
 
-## 17. Lo que aprendimos: principios
+## 17. Revisión de la interfaz y orden por tipo en todas las semillas
+
+*30 de noviembre, noche.*
+
+**¿Los controles cambian la simulación en marcha?** Sí. Lo comprobamos uno por uno:
+- se movió cada deslizador y cada casilla y se leyó el parámetro que llega a la GPU (15 de 15 cambian en vivo);
+- también funcionan las herramientas, los siete colores, las pestañas, pausa y paso, el ranking con «Ir» y el cambio de tamaño del mundo;
+- sólo «Especies fundadoras», la semilla y el tamaño del mundo esperan a reiniciar, y ahora lo dicen.
+
+**Textos corregidos:** las reglas decían «11 salidas» (son 14) y no explicaban las funciones abiertas, el ciclo de vida ni el orden por tipo. La tarjeta dice «adulto desde N»: es el tamaño desde el que el organismo suelta propágulos, no un tope. El 5 % de las células está en organismos que lo pasan, como mucho 1,4 veces, porque el tamaño se mide cada 64 ticks.
+
+**El orden por tipo, otra vez.** Con organismos grandes y rígidos, empujar a cada célula hacia su profundidad no bastaba: el tejido está atascado y las células no pueden adelantarse unas a otras. En una semilla el soma quedaba fuera, en otra no (0). Probamos tres ideas:
+
+| Idea | Qué hace | Soma hacia fuera (semillas 1 · 3 · 5) | Organelas |
+|---|---|---|---|
+| Base | Orden por tipo 1 con rigidez | +0,07–0,11 · 0 · — | 0,28 · 0,10 · — |
+| Entrada de profundidad | La red recibe cuán al borde está (en vez del reloj), y la madre elige el tipo de la hija según dónde nace | +0,22–0,26 · 0 · — | 0,48 · 0,10 · — |
+| **Deslizamiento entre tipos** (0,8) | Los contactos entre tipos distintos del mismo cuerpo son menos rígidos: las células se deslizan unas junto a otras | +0,11 · +0,07 · +0,13 | ~0,1 |
+| Deslizamiento + cohesión por tipo 2,5 | El mismo tipo se acerca más | +0,18 · +0,03 · +0,33 | 0,45 · 0,03 · 0,36, pero **apiladas** (2–4) |
+| **Deslizamiento + adhesión del mismo tipo** (×3) | El mismo tipo se pega más, sin acercarse más | **+0,17 · +0,11 · +0,21** | 0,18 · 0,01 · 0,18 |
+| Deslizamiento + adhesión ×6 | Más pegajoso | +0,16 · +0,23 · +0,07 | 0,20 · 0,22 · −0,10 |
+
+**Lo que funcionó:** deslizamiento más adhesión del mismo tipo.
+- Es la primera vez que el soma queda hacia fuera en **todas** las semillas probadas.
+- No apila células.
+- Los organismos crecen: mediana de 18 a 31 células.
+
+Es lo que pedía la adhesión diferencial de Steinberg: que las células puedan reordenarse (un tejido «líquido») y que el mismo tipo se pegue más a sí mismo. Quedó activado en «Organismos complejos» y con dos deslizadores nuevos.
+
+**Las organelas, a medias.** Los dominios de un mismo tipo aparecen débiles: homofilia de 0,18–0,22 en dos de tres semillas y nada en la tercera. Lo que más las forma (comprimir el mismo tipo) apila las células.
+
+![Organismo de 81 células: germen ámbar en el centro y soma azul (protección) y magenta (movimiento) alrededor](docs/bitacora/25-germen-dentro-soma-fuera.jpg)
+
+## 18. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -366,7 +400,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Depredación por tamaño (Boraas, 1998) | Un depredador que sólo traga presas pequeñas favorece la multicelularidad | **Sí.** Del ~50 % al 70–95 % de células en organismos |
 | Convexidad de Michod | La especialización compensa si el soma aumenta la viabilidad del grupo | **Sí.** El soma sólo persistió cuando cedía su excedente y dejaba de crecer |
 | Secuestro de la línea germinal (Weismann, Buss) | Sólo el germen pasa a la descendencia | Implementado; quien funda un organismo es germen |
-| Adhesión diferencial (Steinberg) | Las células más cohesivas quedan dentro | **En parte.** La cohesión del germen triplica los núcleos; la cohesión por tipo no ordenó |
+| Adhesión diferencial (Steinberg) | Las células más cohesivas quedan dentro | **Sí, si el tejido se puede reordenar.** Con contactos blandos entre tipos y más adhesión dentro de cada tipo, el soma queda fuera en todas las semillas |
 | Clasificación activa por tipo (*Dictyostelium*) | Cada tipo migra a su sitio | **Sí, con tejido cohesivo** (adhesión 3, uniones 0,9): soma fuera, germen dentro |
 | Información posicional (Wolpert, Turing) | Un gradiente da a cada célula su «dirección» | **Sí**, como zonas concéntricas y laberintos con la señal de quórum |
 | Tamaño y complejidad (Bell y Mooers, volvocales) | Más tipos celulares en organismos más grandes | **Pasajero.** Aparece y se desvanece |
@@ -374,7 +408,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 18. Trampas y errores
+## 19. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -388,8 +422,9 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Fórmula de orden por tipo mal planteada | Todas las células empujaban hacia dentro | Profundidad objetivo por función |
 | Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Fragmentación: los trozos menores pasan a ser organismos nuevos |
 | Con zoom, el tejido era una mancha amarilla | Captura de la versión online | De cerca, discos opacos con membrana en vez de luz sumada |
+| Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 
-## 19. Estado actual y próximos pasos
+## 20. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;
@@ -400,11 +435,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 **Lo conseguido en el último tramo:**
 - Con tejido cohesivo, cada tipo ya ocupa su sitio: germen dentro, soma fuera. Aparecen anillos de soma como membranas.
 - Con fragmentación y más rigidez dentro del cuerpo, los organismos duplican su tamaño (mediana 20–27) y dejan de apilarse.
+- Con deslizamiento entre tipos y adhesión del mismo tipo, el soma queda hacia fuera en las tres semillas probadas (+0,11 a +0,21).
 
-**Lo pendiente:** que el orden por tipo sea robusto con organismos de este tamaño, y organelas (dominios del mismo tipo). Un barrido con la rigidez nueva lo confirma: con orden por tipo 1–1,5, el soma queda hacia fuera +0,25 en una semilla y sólo +0,04–0,07 en la otra.
+**Lo pendiente:** organelas claras (dominios del mismo tipo que no sean sólo capas). Hoy son débiles y dependen de la semilla.
 
 **Ideas para el siguiente tramo:**
-- una entrada explícita de «profundidad» para la red, de modo que el destino de cada hija dependa de dónde nace, como en un embrión;
+- la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
+- intercambios de posición entre vecinas del mismo organismo (como el modelo de Potts), para que los dominios puedan formarse sin apilar;
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.
 
 ### Reproducir los experimentos

@@ -12,7 +12,7 @@ timeline
   30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
   30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
   30 nov, tarde : Online : Núcleos más claros
-  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos : Orden por tipo robusto : Intercambio de vecinas : Soma que se divide
+  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos : Orden por tipo robusto : Intercambio de vecinas : Soma que se divide : Tejidos en su sitio
 ```
 
 ## Índice
@@ -36,9 +36,10 @@ timeline
 17. [Revisión de la interfaz y orden por tipo en todas las semillas](#17-revisión-de-la-interfaz-y-orden-por-tipo-en-todas-las-semillas)
 18. [Intercambio de vecinas: organelas](#18-intercambio-de-vecinas-organelas)
 19. [Soma que se divide](#19-soma-que-se-divide)
-20. [Lo que aprendimos: principios](#20-lo-que-aprendimos-principios)
-21. [Trampas y errores](#21-trampas-y-errores)
-22. [Estado actual y próximos pasos](#22-estado-actual-y-próximos-pasos)
+20. [El soma se divide sólo en su sitio](#20-el-soma-se-divide-sólo-en-su-sitio)
+21. [Lo que aprendimos: principios](#21-lo-que-aprendimos-principios)
+22. [Trampas y errores](#22-trampas-y-errores)
+23. [Estado actual y próximos pasos](#23-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -454,7 +455,32 @@ En pantalla, sin embargo, aparecen grupos más grandes. Por ejemplo, un organism
 
 ![Con 4 divisiones del soma: un organismo de 113 células con un dominio grande de soma motor (magenta) y el germen (ámbar) del otro lado](docs/bitacora/26-soma-que-se-divide.jpg)
 
-## 20. Lo que aprendimos: principios
+## 20. El soma se divide sólo en su sitio
+
+*30 de noviembre, noche.*
+
+**La idea.** El soma que se dividía en el interior del organismo se quedaba ahí y deshacía el orden. Combinamos las dos cosas: una célula de soma sólo puede dividirse si no está más adentro de la profundidad que le toca según su función. Es la misma profundidad que usa el orden por tipo, estimada por cuán asimétricos están sus parientes. Así cada tejido crece donde debe estar, como en un embrión, donde las células madre se dividen en su nicho.
+
+**Qué salió** (semillas 1 · 3 · 5 · 7, con intercambio de vecinas):
+
+| Variante | Organelas | Soma hacia fuera | % de soma |
+|---|---|---|---|
+| Soma que no se divide | 0,32 · 0,29 · 0,23 · 0,00 (media 0,21) | media +0,145 | 55 · 8 · 7 · 9 |
+| 4 divisiones, donde sea | 0,22 · 0,31 · 0,21 · 0,14 (0,22) | media +0,06 | 52 · 30 · 20 · 20 |
+| 2 divisiones, sólo en su sitio | 0,31 · 0,33 · 0,19 · 0,10 (0,23) | media +0,10 | 66 · 31 · 14 · 14 |
+| **4 divisiones, sólo en su sitio** | **0,25 · 0,41 · 0,20 · 0,14 (0,25)** | media +0,11, positiva en todas | **75 · 36 · 29 · 16** |
+
+**Lo que aprendimos:**
+- Las organelas aparecen en **todas** las semillas: la mínima pasa de 0 a 0,14.
+- El soma queda hacia fuera en todas, aunque algo menos que sin divisiones.
+- **Hay mucho más soma (16–75 %):** organismos más diferenciados, con pocas células de germen y mucho tejido, como en *Volvox*.
+- Quedó activado en «Organismos complejos».
+
+**En pantalla** se ve por primera vez algo parecido a tejidos. Un ejemplo: un organismo alargado de 508 células, con apenas 8 de germen. Tiene un núcleo de soma claro (tipo 1), franjas violetas de soma tipo 2 a lo largo de sus bordes y células azules de protección (tipo 3) en el borde de afuera.
+
+![Organismo de 508 células: núcleo de soma claro, franjas violetas de otro tipo de soma a lo largo de los bordes y células azules de protección afuera; pocas de germen (ámbar)](docs/bitacora/27-tejidos-en-su-sitio.jpg)
+
+## 21. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -472,7 +498,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 21. Trampas y errores
+## 22. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -489,7 +515,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 22. Estado actual y próximos pasos
+## 23. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;
@@ -501,12 +527,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Con tejido cohesivo, cada tipo ya ocupa su sitio: germen dentro, soma fuera. Aparecen anillos de soma como membranas.
 - Con fragmentación y más rigidez dentro del cuerpo, los organismos duplican su tamaño (mediana 20–27) y dejan de apilarse.
 - Con deslizamiento entre tipos y adhesión del mismo tipo, el soma queda hacia fuera en las tres semillas probadas (+0,11 a +0,21).
+- Con intercambio de vecinas y soma que se divide sólo en su sitio, aparecen tejidos de un mismo tipo en todas las semillas probadas.
 
-**Lo pendiente:** organelas grandes y nítidas. Con el intercambio de vecinas la homofilia sube a ~0,3, pero se ven grupos de 2–5 células, no órganos.
+**Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo:**
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
-- combinar las divisiones del soma con la entrada de profundidad: que la madre de soma sólo se divida si está en su sitio, para ganar dominios sin perder el orden;
+- dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.
 
 ### Reproducir los experimentos

@@ -111,6 +111,7 @@
     homoAdh: 0,           // adhesión extra entre células del mismo tipo (según su gen de cohesión), sin acercarlas más
     swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
     somaDivs: 0,          // divisiones que le quedan a una célula de soma recién nacida del germen (0 = el soma nunca se divide)
+    somaAtSite: false,    // el soma sólo se divide si está a la profundidad que le toca según su función
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
@@ -335,7 +336,7 @@ struct Params {
   somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
-  somaDivs: f32, pad5: f32, pad6: f32, pad7: f32,
+  somaDivs: f32, somaAtSite: f32, pad6: f32, pad7: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -1046,6 +1047,13 @@ ${nnWGSL()}
   if (P.sigTox > 0.0) { spent += P.sigTox * field[SIG + SN + si]; }
   if (gain > 0.0) { atomicAdd(&atom[XFER + i], u32(gain * FX)); }
   cells[RSTATE + i] = vec4f(m0, m1, st.z, spent);
+  // Soma que se divide sólo en su sitio: si está más adentro de la profundidad que le toca según su
+  // función (la misma del orden por tipo), no se divide. Así los dominios crecen donde deben estar.
+  if (soma && P.somaAtSite > 0.5 && P.somaDivs > 0.0) {
+    let asymS = select(1.0, length(kinV) / (kinL + 1e-3), nK > 0.0);
+    let prefS = (myL.x * 1.0 + myL.y * 0.55 + myL.z * 0.85) / (myL.x + myL.y + myL.z + 1e-4);
+    if (asymS < 0.55 * prefS - 0.1) { nDiv = 0.0; }
+  }
   cells[ROUT + i] = vec4f(nAdh, nAtt, nShr, nDiv);
   cells[RACT + i] = vec4f(eA, eB, thrust, turn);
   // Una célula que se queda sola (sin nadie de su cuerpo cerca dos ticks seguidos) empieza el suyo.
@@ -2289,7 +2297,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
-      f[116] = p.somaDivs || 0; f[117] = 0; f[118] = 0; f[119] = 0;
+      f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = 0; f[119] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 

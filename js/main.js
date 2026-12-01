@@ -52,8 +52,8 @@
     },
     {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
-      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función: los tipos distintos se deslizan entre sí, los del mismo tipo se pegan más y las vecinas intercambian su sitio para quedar junto a su tipo: el soma queda hacia fuera y se forman dominios de un tipo (organelas). Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
-      p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1 },
+      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función: los tipos distintos se deslizan entre sí, los del mismo tipo se pegan más y las vecinas intercambian su sitio para quedar junto a su tipo. El soma puede dividirse hasta 4 veces, pero sólo en su sitio: crecen tejidos de un mismo tipo (organelas) y el soma queda hacia fuera. Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
+      p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true },
     },
   ];
 
@@ -245,6 +245,7 @@
     if ('bodies' in engine.p) $('bodies').checked = !!engine.p.bodies;
     if ('germline' in engine.p) $('germline').checked = !!engine.p.germline;
     if ('openFunctions' in engine.p) $('openFunctions').checked = !!engine.p.openFunctions;
+    if ('somaAtSite' in engine.p) $('somaAtSite').checked = !!engine.p.somaAtSite;
     $('speedOut').textContent = `${$('speed').value} pasos/frame`;
     state.stepsPerFrame = +$('speed').value;
   }
@@ -273,6 +274,7 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  $('somaAtSite').addEventListener('change', e => { if (engine && 'somaAtSite' in engine.p) engine.p.somaAtSite = e.target.checked; });
   $('openFunctions').addEventListener('change', e => { if (engine && 'openFunctions' in engine.p) engine.p.openFunctions = e.target.checked; });
   bindRange('typeSorting', 'typeSorting', v => (v === 0 ? 'no' : v.toFixed(2)), v => { engine.p.typeSorting = v; });
   bindRange('somaTypes', 'somaTypes', v => (v === 1 ? '1 · coraza' : v === 2 ? '2 · + absorbente' : '3 · + motora'), v => { engine.p.somaTypes = v; });

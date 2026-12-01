@@ -12,6 +12,7 @@ timeline
   División del trabajo : Línea germinal : Online : Núcleos más claros : Tipos de soma
   Complejidad : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos
   Tejidos : Orden por tipo robusto : Intercambio de vecinas : Soma que se divide : Tejidos en su sitio
+  Cerebros : El conectoma de la mosca
 ```
 
 ## Índice
@@ -36,9 +37,10 @@ timeline
 18. [Intercambio de vecinas: organelas](#18-intercambio-de-vecinas-organelas)
 19. [Soma que se divide](#19-soma-que-se-divide)
 20. [El soma se divide sólo en su sitio](#20-el-soma-se-divide-sólo-en-su-sitio)
-21. [Lo que aprendimos: principios](#21-lo-que-aprendimos-principios)
-22. [Trampas y errores](#22-trampas-y-errores)
-23. [Estado actual y próximos pasos](#23-estado-actual-y-próximos-pasos)
+21. [El conectoma de la mosca](#21-el-conectoma-de-la-mosca)
+22. [Lo que aprendimos: principios](#22-lo-que-aprendimos-principios)
+23. [Trampas y errores](#23-trampas-y-errores)
+24. [Estado actual y próximos pasos](#24-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -441,7 +443,44 @@ En pantalla, sin embargo, aparecen grupos más grandes. Por ejemplo, un organism
 
 ![Organismo de 508 células: núcleo de soma claro, franjas violetas de otro tipo de soma a lo largo de los bordes y células azules de protección afuera; pocas de germen (ámbar)](docs/bitacora/27-tejidos-en-su-sitio.jpg)
 
-## 21. Lo que aprendimos: principios
+## 21. El conectoma de la mosca
+
+**La idea.** FlyWire reconstruyó en 2024 el cerebro entero de una mosca de la fruta a partir de microscopía electrónica: 138.639 neuronas y 15,1 millones de conexiones entre pares. Shiu et al. (2024) le pusieron a ese cableado neuronas integradoras con fuga (LIF), sin entrenar nada, y predijeron qué circuitos se encienden al sentir azúcar. Lo comprobaron después en moscas vivas. Queríamos correr ese modelo en el navegador, en la GPU, y verlo en 3D.
+
+**Qué construimos** (página aparte: [conectoma/](conectoma/)):
+- `herramientas/convertir_conectoma.py` pasa las tablas públicas a 25 MB:
+  - las conexiones en CSR;
+  - los destinos como diferencias en varint, con las neuronas reordenadas por curva de Morton para que las conectadas tengan índices cercanos;
+  - los pesos en int8 con escape.
+- El motor hace tres despachos por paso de 0,1 ms:
+  - integrar cada neurona;
+  - contar las espigas;
+  - propagarlas con un grupo de trabajo por espiga, que suma con `atomicAdd` en un anillo de 18 pasos (el retardo de 1,8 ms).
+
+  Los pesos son enteros (número de sinapsis con signo), así que la suma atómica es exacta.
+- `herramientas/referencia_lif.py` hace la misma simulación en CPU con numpy, leyendo las tablas originales. Sirve para validar.
+
+**Qué salió.** Estímulo: los receptores de azúcar del ejemplo de Shiu a 150 Hz durante 1 s.
+
+| | Referencia CPU (3 ensayos) | WebGPU (5 ensayos) |
+|---|---|---|
+| Neuronas activas por ensayo | 398 | 385 |
+| MN9, motoneurona de la probóscide | 98 Hz | 96 Hz |
+| Tasa media de las 60 más activas | 127 Hz | 126 Hz |
+| Correlación de las 60 más activas | | r = 0,986 |
+
+- El paper habla de «unas 400» neuronas activas.
+- La GPU simula 1 s en 0,52 s, es decir, **1,9 veces más rápido que el tiempo real**, con el cerebro entero.
+- Con amargo, MN9 queda en 0 Hz.
+- Si se silencian las dos motoneuronas CB0700 (las más activas), MN9 también se apaga.
+
+![El cerebro de la mosca con los receptores de azúcar estimulados: la actividad se enciende en la zona subesofágica](docs/bitacora/28-conectoma-azucar.jpg)
+
+**Lo que aprendimos:**
+- Un cerebro entero de insecto cabe de sobra en una GPU de navegador. El cuello de botella no es la cantidad de neuronas sino los despachos por paso.
+- Sin actividad espontánea, el modelo está en reposo hasta que se lo estimula. Es una limitación del modelo, no un error.
+
+## 22. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -459,7 +498,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 22. Trampas y errores
+## 23. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -477,7 +516,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 23. Estado actual y próximos pasos
+## 24. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;

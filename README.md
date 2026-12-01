@@ -8,6 +8,8 @@ Visualizador en el navegador de una simulación de vida unicelular: hasta un mil
 
 **Presentación:** https://darthfafo.github.io/FSim/presentacion/ · qué es FSim, cómo evolucionó y los principios que usa, en una página.
 
+**Conectoma de la mosca:** https://darthfafo.github.io/FSim/conectoma/ · el cerebro entero de *Drosophila* (FlyWire 783: 138.639 neuronas, 15,1 M conexiones) como red de neuronas integradoras con fuga en WebGPU, con el modelo de Shiu et al. (2024). Se estimulan grupos sensoriales (azúcar, amargo, agua, antenas…) o neuronas sueltas, se silencian otras y se ve la actividad en 3D. «Medir 1 s» reproduce el experimento del paper. Ver [Conectoma](#conectoma).
+
 **Bitácora del recorrido:** [BITACORA.md](BITACORA.md): de un punto que come a organismos con línea germinal, etapa por etapa, con lo que funcionó y lo que no.
 
 En local:
@@ -178,6 +180,30 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
    - **Lugar de cada tipo:** con la física por defecto, **no** funciona. Ni los genes de cohesión, ni compactar el mismo tipo, ni que cada tipo busque su profundidad según su función producen capas u organelas medibles. El soma ya queda un poco más en el borde que el germen (borde local 0,60–0,64 frente a 0,55), pero los organismos tienen una mediana de 13–16 células y casi todas son de borde: no hay un «dentro» donde ordenar nada. Hace falta que los organismos sean más grandes y compactos; imponer un tamaño adulto mínimo de 120 no lo consigue, porque se rompen antes.
 8. **Organismos más cohesivos y el sitio de cada tipo.** Diagnóstico: los organismos se parten (por identificador hay organismos de 8.766 células, pero sus trozos conectados no pasan de 250–600) y el 72 % de las muertes son mordiscos. Ni impedir que la red suelte hijas antes de tiempo, ni subir el tamaño adulto, ni quitar mutación o borde, ni bajar la depredación agrandan los organismos (mediana 10–20). Pero con **adhesión 3 y uniones 0,9**, el orden por función sí coloca cada tipo: el soma queda hacia el borde y el germen dentro (+0,19 y +0,23 de radio normalizado frente a ≈0 sin orden, dos semillas); con orden 2 se desordena. El coste: menos células en organismos (21–28 % frente a 32–50 %). En pantalla aparecen anillos de soma cerrados, como membranas.
 9. **Tamaño:** la relación de las volvocales (más soma en organismos más grandes) aparece de forma pasajera (22–26 % de soma en organismos de más de 512 células frente a 1–5 % en los pequeños) pero no se mantiene. El resultado varía mucho entre semillas: en algunas un organismo gigante sin soma domina el mundo.
+
+## Conectoma
+
+Página aparte en [conectoma/](conectoma/) ([js/conectoma.js](js/conectoma.js)). No comparte código con la simulación de vida.
+
+- **Datos:** [conectoma/datos/](conectoma/datos/), unos 25 MB, generados con [herramientas/convertir_conectoma.py](herramientas/convertir_conectoma.py). Las fuentes son `Connectivity_783.parquet` y `Completeness_783.csv` del [modelo de Shiu](https://github.com/philshiu/Drosophila_brain_model) y `Supplemental_file1_neuron_annotations.tsv` de [flywire_annotations](https://github.com/flyconnectome/flywire_annotations). Para regenerarlos:
+
+  ```bash
+  python3 herramientas/convertir_conectoma.py CARPETA_CON_LOS_TRES_ARCHIVOS
+  ```
+
+- **Modelo:** el de Shiu et al. con los mismos parámetros:
+  - reposo −52 mV, umbral −45 mV;
+  - τm 20 ms, τ sináptica 5 ms;
+  - refractario 2,2 ms, retardo 1,8 ms;
+  - 0,275 mV por sinapsis.
+
+  El estímulo son espigas de Poisson de 68,75 mV. La integración es exacta en pasos de 0,1 ms.
+- **Validación:** [herramientas/referencia_lif.py](herramientas/referencia_lif.py) simula lo mismo en CPU desde las tablas originales. Con azúcar a 150 Hz:
+  - CPU: 398 neuronas activas, MN9 a 98 Hz;
+  - GPU: 385 activas, MN9 a 96 Hz;
+  - correlación de las 60 más activas: r = 0,986.
+- **Consola:** `FSimConectoma.measure({ group: 'azucar', hz: 150, ms: 1000 })` devuelve las neuronas activas, las tasas de las neuronas con nombre (MN9) y las más activas. Los grupos están en `FSimConectoma.meta.groups`.
+- **Datos de FlyWire** bajo CC-BY 4.0. Citar a Dorkenwald et al. 2024, Schlegel et al. 2024 y Shiu et al. 2024 (*Nature* 634).
 
 ## Controles
 

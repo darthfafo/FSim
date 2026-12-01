@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FSim · Conectoma de la mosca</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/conectoma.css">
+</head>
+<body>
+  <div class="app">
+    <section class="stage" id="stage">
+      <canvas id="brain" aria-label="Cerebro de la mosca: cada punto es una neurona"></canvas>
+      <div class="hud" id="hud">Cargando…</div>
+      <div class="cx-loading" id="loading">
+        <p id="loadText">Cargando el conectoma…</p>
+        <div class="cx-bar"><i id="loadBar"></i></div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <header class="brand">
+        <div class="brand-row">
+          <h1>Conectoma <a class="about" href="../" title="Volver a la simulación de vida unicelular">← FSim</a></h1>
+          <p class="engine">FlyWire 783 · WebGPU</p>
+        </div>
+        <div class="transport">
+          <button id="btnPlay" class="primary" title="Pausa / continuar (espacio)">Pausa</button>
+          <button id="btnStep" title="Avanzar 1 ms (.)">+1 ms</button>
+          <button id="btnReset" title="Volver al reposo: todas las neuronas a −52 mV (R)">Reposo</button>
+        </div>
+      </header>
+
+      <section class="group">
+        <h2>Estímulo</h2>
+        <select id="group" aria-label="Grupo de neuronas a estimular"></select>
+        <p class="hint" id="groupHint"></p>
+        <div class="field" style="margin-top: 10px">
+          <label for="rate">Frecuencia <output id="rateOut"></output></label>
+          <input id="rate" type="range" min="10" max="300" step="10" value="150">
+        </div>
+        <div class="btnrow">
+          <button id="btnStim" aria-pressed="false" title="Activa el grupo con espigas de Poisson, como la optogenética del paper (S)">Estimular</button>
+          <button id="btnClear" title="Quita todos los estímulos y silenciamientos">Quitar todo</button>
+        </div>
+        <p class="hint" id="stimState"></p>
+      </section>
+
+      <section class="group">
+        <h2>Simulación</h2>
+        <div class="field">
+          <label for="speed">Ms simulados por cuadro <output id="speedOut"></output></label>
+          <input id="speed" type="range" min="1" max="12" step="1" value="5">
+        </div>
+        <p class="hint">Paso de 0,1 ms. Cada neurona es un integrador con fuga (−52 mV de reposo, umbral −45 mV); cada sinapsis suma 0,275 mV con su signo y llega 1,8 ms después.</p>
+      </section>
+
+      <section class="group">
+        <h2>Vista</h2>
+        <div class="segmented" id="colorMode" role="radiogroup" aria-label="Color">
+          <label><input type="radio" name="color" value="0" checked><span>Clase</span></label>
+          <label><input type="radio" name="color" value="1"><span>Neurotransmisor</span></label>
+        </div>
+        <ul class="cx-legend" id="legend"></ul>
+        <div class="toggles">
+          <label title="Baja el brillo de las neuronas en reposo para ver mejor la actividad"><input type="checkbox" id="dim" checked> Atenuar las quietas</label>
+          <label title="Giro lento automático"><input type="checkbox" id="spin"> Girar</label>
+        </div>
+        <p class="hint">Arrastrar: girar · rueda: zoom · clic: elegir una neurona · doble clic: vista frontal.</p>
+      </section>
+
+      <section class="group" id="selBox" hidden>
+        <h2>Neurona elegida</h2>
+        <div class="cx-sel" id="selInfo"></div>
+        <div class="btnrow">
+          <button id="btnSelStim" aria-pressed="false">Estimularla</button>
+          <button id="btnSelSilence" aria-pressed="false">Silenciarla</button>
+          <button id="btnSelClear" title="Deseleccionar">✕</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Más activas <span class="muted" id="topWindow"></span></h2>
+        <ol class="cx-top" id="top"></ol>
+        <p class="hint" id="landmarks"></p>
+      </section>
+
+      <section class="group">
+        <h2>Medir como el paper</h2>
+        <p class="hint">Vuelve al reposo, estimula el grupo elegido durante 1 s simulado a la frecuencia elegida y cuenta las espigas de cada neurona. Con «Azúcar (receptores del ejemplo de Shiu)» a 150 Hz, la simulación de referencia en CPU da unas 400 neuronas activas y MN9 cerca de 100 Hz.</p>
+        <div class="btnrow"><button id="btnMeasure">Medir 1 s</button></div>
+        <div class="cx-measure" id="measure"></div>
+      </section>
+
+      <details class="group rules">
+        <summary>¿Qué es esto?</summary>
+        <p class="hint">Cada punto es una de las 138.639 neuronas del cerebro de una mosca de la fruta hembra, en la posición de su cuerpo celular. Las 15,1 millones de conexiones son las reconstruidas por FlyWire a partir de microscopía electrónica. El peso de cada una es su número de sinapsis, y el signo sale del neurotransmisor predicho: acetilcolina excita; GABA y glutamato inhiben.</p>
+        <p class="hint">Es el modelo de Shiu et al. (2024), que predijo sin entrenar nada qué neuronas se activan al sentir azúcar y lo confirmó en moscas vivas. Aquí corre entero en la GPU del navegador.</p>
+        <p class="hint">Es sólo el cableado: no hay plasticidad, neuromodulación ni cuerpo. Las tasas son predicciones del modelo, no medidas.</p>
+        <p class="hint">Fuentes: Dorkenwald et al. 2024 y Schlegel et al. 2024 (<i>Nature</i> 634), FlyWire; Shiu et al. 2024 (<i>Nature</i> 634:210). Datos bajo CC-BY 4.0.</p>
+      </details>
+    </aside>
+  </div>
+  <script src="../js/conectoma.js"></script>
+</body>
+</html>

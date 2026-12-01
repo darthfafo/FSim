@@ -60,7 +60,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 | Mutación alta | Evolución rápida e inestable. |
 | Multicelulares | Modo cuerpos con uniones, boca (×2) y refugio de tamaño (100 células): ~70–80 % de las células vive en miles de organismos separados (racimos, rosetas, cuerpos redondos, redes ramificadas) que se reproducen soltando propágulos. Activa el color «Cuerpo». |
 | Línea germinal | Como «Multicelulares», pero la red decide si cada hija es soma (no se divide, recibe un 80 % menos de daño, gasta menos y cede su excedente al cuerpo) o germen. El germen se pega más al germen y se agrupa en el centro; un borde mantiene separados los organismos. Germen con el color de su organismo, soma con el complementario. |
-| Organismos complejos | Línea germinal con tres tipos de soma cuyas funciones evolucionan (proteger, absorber, moverse), ciclo de vida con tamaño adulto heredable, cada tipo buscando su sitio según su función, con tipos distintos que se deslizan entre sí y el mismo tipo más pegajoso: germen dentro y soma fuera en todas las semillas probadas. Activa el color «Tipos». **Es el escenario inicial** si hay WebGPU. |
+| Organismos complejos | Línea germinal con tres tipos de soma cuyas funciones evolucionan (proteger, absorber, moverse), ciclo de vida con tamaño adulto heredable, cada tipo buscando su sitio según su función, con tipos distintos que se deslizan entre sí, el mismo tipo más pegajoso e intercambio de vecinas: germen dentro, soma fuera en todas las semillas probadas y pequeños dominios de un mismo tipo. Activa el color «Tipos». **Es el escenario inicial** si hay WebGPU. |
 | Organismos | Quórum con toxicidad leve: colonias con zonas concéntricas (centro y borde con células en otro estado), laberintos tipo Turing y campos punteados. Activa el color «Estado». |
 
 ## Colores
@@ -104,6 +104,7 @@ Parámetros experimentales del motor (por defecto apagados; se cambian desde la 
 | `mateStiffness` | Rigidez extra entre células del mismo cuerpo: la adhesión fuerte no las apila | Con ×3,5: sin apilamiento (1,0 frente a 2,6–3,3), organismos del doble de tamaño (mediana 20–27) y 59–70 % de células en organismos |
 | `hetSlide` | Contactos entre tipos distintos del mismo cuerpo menos rígidos: se deslizan unas junto a otras | Con 0,8 el soma queda hacia fuera en las tres semillas probadas (+0,07 a +0,13); sin él, en una sí y en otra no |
 | `homoAdh` | Adhesión extra entre células del mismo tipo (por su gen de cohesión), sin acercarlas | Con deslizamiento 0,8 y ×3: soma hacia fuera +0,11 a +0,21 en todas las semillas, sin apilar, organismos mayores (mediana 18–31); organelas débiles (0,18 en dos de tres) |
+| `swapRate` | Intercambio de vecinas: vecinas de distinto tipo del mismo cuerpo cambian de sitio si así quedan junto a más células de su tipo (pesado con 1 + gen de cohesión) | Organelas ~0,3 donde hay soma frente a ~0,17 sin él; grupos de 2–5 células. Cuesta ~27 % más por tick. `swapEvery` lo hace cada N ticks (cada 2 rinde menos) |
 | `depthInput` | La red recibe cuán al borde de su organismo está (en vez del reloj interno) | Mucho orden en una semilla (+0,26, organelas 0,48) y nada en otra; no está activado en ningún escenario |
 | `fragmentation` | Los trozos separados de un organismo (menores que el principal) pasan a ser organismos nuevos | El doble de células en organismos de ≥ 20 (~30 % frente a ~14 %) y el soma más hacia fuera; los organismos siguen siendo de tamaño medio |
 | `lifeCycle`, `adultMin` | Sólo al llegar al tamaño adulto (gen heredable, mínimo `adultMin`) el organismo suelta propágulos; la red ya no suelta hijas antes | Más soma y más organismos mixtos; el tamaño no sube porque los organismos se rompen antes |
@@ -221,11 +222,13 @@ Claves de la optimización:
 - **Rejilla espacial por ordenación** (contar → suma prefija → colocar): las vecinas quedan contiguas en memoria y no hay desbordamiento de cubetas.
 - **Reordenación periódica** de las células en memoria según su posición (`reorderEvery`, 64 ticks): las pasadas leen de forma coherente.
 - **Red neuronal desenrollada** con pesos f16 leídos en bloques de 16 bytes; se evalúa cada 2 ticks por grupos SIMD completos.
-- **Nivel de detalle al dibujar:** puntos de 1 px con resplandor cuando la vista está alejada; halos y discos con zoom.
+- **Nivel de detalle al dibujar:** puntos de 1 px con resplandor cuando la vista está alejada; halos con zoom medio; discos opacos con membrana y núcleo con mucho zoom.
 - Estadísticas reducidas por grupo de trabajo y acumuladores que sólo se escriben si cambian.
 
 Con organismos, boca y línea germinal (escenario «Línea germinal», ~530 mil células) `think` ronda 9–12 ms; los mecanismos nuevos añaden menos de 1 ms porque todo lo que una célula necesita saber de sus vecinas (masa, velocidad, energía, ataque, soma, tamaño de su organismo) va empaquetado en f16 en su copia compacta, sin lecturas sueltas de memoria. El tamaño de cada organismo se guarda en la propia célula y se recalcula repartido en 5 ticks de cada 64 (unos 4 ms en cada uno, en vez de 23 ms de golpe).
 
 La resolución interna del canvas no pasa de 2560 px en el lado mayor: con zoom 1 el mundo no tiene más detalle y la pasada final se paga por píxel (dibujo de ~8 a ~3 ms en una pantalla grande).
+
+El intercambio de vecinas de «Organismos complejos» suma ~27 % al tick (de ~10,4 a ~13,5 ms con ~280 mil células). Las células sueltas lo saltan; si la máquina va justa, se puede bajar o apagar con su deslizador.
 
 El motor ajusta solo cuántos ticks caben en cada frame.

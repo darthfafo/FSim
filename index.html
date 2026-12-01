@@ -129,6 +129,10 @@
             <input id="homoAdh" type="range" min="0" max="6" step="0.25" value="0">
           </div>
           <div class="field gpu-only" hidden>
+            <label for="swapRate" title="Vecinas de distinto tipo del mismo organismo intercambian su sitio si así cada una queda junto a más células de su tipo (reordenamiento del tejido): forma dominios, como organelas">Intercambio de vecinas <output id="swapRateOut"></output></label>
+            <input id="swapRate" type="range" min="0" max="1" step="0.05" value="0">
+          </div>
+          <div class="field gpu-only" hidden>
             <label for="somaBonus" title="Cuánto menos daño recibe el soma al ser mordido (y la mitad de eso, cuánto menos gasta en mantenerse)">Ventaja del soma <output id="somaBonusOut"></output></label>
             <input id="somaBonus" type="range" min="0" max="1" step="0.05" value="0.5">
           </div>
@@ -182,7 +186,7 @@
             <li><b>Tipos de soma.</b> Con varios tipos, la madre decide también el oficio de cada hija soma: coraza (menos daño), absorbente (más nutrientes) o motora (más velocidad). Un organismo complejo combina varios.</li>
             <li><b>Funciones abiertas.</b> Con esta opción cada tipo de soma no tiene un oficio fijo: sus genes reparten su esfuerzo entre proteger, absorber y moverse, y especializarse rinde más (rendimiento convexo). La evolución inventa los oficios.</li>
             <li><b>Ciclo de vida y tamaño.</b> En «Organismos complejos», un organismo crece hasta su tamaño adulto (heredable) y desde ahí cada hija de su germen sale como propágulo y funda otro. Si un organismo se parte, el trozo menor pasa a ser un organismo nuevo. Dentro del cuerpo las células son más rígidas para no apilarse.</li>
-            <li><b>Orden por tipo.</b> Cada célula estima cuán al borde de su organismo está y busca la profundidad que le toca según su función: germen al centro, protección al borde. Los tipos distintos se deslizan entre sí (contactos más blandos) y los del mismo tipo se pegan más, así que cada tipo llega a su sitio y puede formar dominios.</li>
+            <li><b>Orden por tipo.</b> Cada célula estima cuán al borde de su organismo está y busca la profundidad que le toca según su función: germen al centro, protección al borde. Vecinas de distinto tipo pueden intercambiar su sitio si así quedan junto a más células de su tipo. Los tipos distintos se deslizan entre sí (contactos más blandos) y los del mismo tipo se pegan más, así que cada tipo llega a su sitio y puede formar dominios.</li>
             <li><b>Quórum.</b> Si se activa, cada célula suelta un poco de B: dentro de una colonia B es máxima en el centro y baja hacia el borde. Es información posicional para la red (como un morfógeno). Si además B es tóxica, el centro cuesta más.</li>
             <li><b>Alimentarse.</b> Absorben nutrientes en proporción a su masa y a (1 − dieta)². Las carnívoras dependen de morder a células de otro linaje.</li>
             <li><b>Reproducirse.</b> Con masa suficiente y si la red «quiere», se divide a lo largo de su eje. La hija hereda la memoria.</li>

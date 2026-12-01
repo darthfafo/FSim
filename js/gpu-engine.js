@@ -109,6 +109,8 @@
     depthInput: false,    // la red recibe cuán al borde de su organismo está (en vez del reloj interno)
     hetSlide: 0,          // contactos entre tipos distintos del mismo cuerpo, menos rígidos: se deslizan y se ordenan
     homoAdh: 0,           // adhesión extra entre células del mismo tipo (según su gen de cohesión), sin acercarlas más
+    swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
+    swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
     sigDecayA: 0.05,
@@ -193,7 +195,7 @@
     // atom (u32 atómicos)
     L.DMG = 0; L.XFER = MAX; L.BINC = 2 * MAX; L.DEM = L.BINC + NB; L.DEP = L.DEM + FN;
     L.SDEP = L.DEP + FN; L.GREF = L.SDEP + 2 * SN; L.GACC = L.GREF + GMAX; L.CTRL = L.GACC + GMAX * 8;
-    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 16; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.ATOM_N = L.MINI + 4 * MN * MN;
+    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 16; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.SWP = L.MINI + 4 * MN * MN; L.ATOM_N = L.SWP + MAX;
     // lists (u32)
     L.FREE = 0; L.BREQ = MAX; L.GFREE = L.BREQ + BCAP;
     L.GALLOC = L.GFREE + GMAX; L.BSTART = L.GALLOC + GMAX; L.CKEY = L.BSTART + NB + 1;
@@ -294,11 +296,14 @@ const C_GFREE: u32 = 8u;
 const C_GMUT: u32 = 9u;
 const C_SPAWNG: u32 = 10u;
 const C_SORTN: u32 = 11u;
+const C_SWAPS: u32 = 12u;   // intercambios de vecinas aplicados (acumulado)
+const C_SWAPC: u32 = 13u;   // propuestas con pareja candidata (acumulado)
 const NONE: u32 = 0xFFFFFFFFu;
 const CC: u32 = ${L.CC}u;
 const CCS: u32 = ${L.CCS}u;
 const BMX: u32 = ${L.BMX}u;
 const MINI: u32 = ${L.MINI}u;
+const SWP: u32 = ${L.SWP}u;
 const MN: u32 = ${MN}u;
 `;
   }
@@ -328,7 +333,7 @@ struct Params {
   germline: f32, somaBonus: f32, germCohesion: f32, bodyGap: f32,
   somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
-  depthInput: f32, hetSlide: f32, homoAdh: f32, pad4: f32,
+  depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -670,6 +675,110 @@ fn putPair(t: u32, ra: u32, rb: u32) {
 fn brainTurn(t: u32) -> bool {
   let be = max(u32(P.brainEvery), 1u);
   return ((t >> 5u) + tickNow()) % be == 0u;
+}
+
+// ── Intercambio de vecinas (reordenamiento del tejido, como las transiciones T1 o el modelo de Potts) ──
+// En un tejido rígido las células no pueden adelantarse unas a otras, así que los dominios de un mismo
+// tipo no llegan a formarse. Cada tick, la mitad de las células (las «proponentes», al azar) elige una
+// vecina de otro tipo del mismo cuerpo y propone cambiar de sitio con ella si así ganan contactos con
+// su propio tipo. La ganancia se pondera con 1 + el gen de cohesión de cada tipo: la evolución puede
+// reforzar que un tipo se agrupe. Cada receptora acepta a lo sumo una propuesta (la de mayor prioridad).
+fn swapParity(i: u32, t: u32) -> u32 { return pcg(i ^ pcg(t * 0x2545F491u)) & 1u; }
+@compute @workgroup_size(${WG}) fn swapPropose(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= MAXC || P.swapRate <= 0.0 || P.germline < 0.5 || P.bodies < 0.5) { return; }
+  let mt = metaB[i];
+  if (mt.w == 0u) { return; }
+  // Una célula suelta no tiene con quién intercambiarse: sale antes de recorrer a sus vecinas.
+  if (cellSize(i) < 3.0) { return; }
+  let t = atomicLoad(&atom[CTRL + C_TICK]);
+  if (swapParity(i, t) != 0u) { return; }
+  seedRng(i, t ^ 0x51u);
+  if (rnd() >= P.swapRate) { return; }
+  let g = mt.w - 1u;
+  let fa = mt.z >> 30u;
+  let pa = cells[RA + i].xy;
+  let ra = RADIUS_K * sqrt(max(cells[RBODY + i].x, 0.1));
+  let bid = bitcast<u32>(cells[RAUX + i].z) & 0xFFFFu;
+  let b0 = binIndex(pa);
+  let bx = b0 % NBX;
+  let by = b0 / NBX;
+  let R2 = P.perception * P.perception;
+  // 1) Una vecina en contacto, del mismo cuerpo y de otro tipo, que sea receptora (al azar entre ellas).
+  var j = NONE;
+  var fb = 0u;
+  var pb = vec2f(0.0);
+  var cand = 0.0;
+  for (var oy = 0u; oy < 3u; oy++) {
+    let yy = (by + NBX + oy - 1u) % NBX;
+    for (var ox = 0u; ox < 3u; ox++) {
+      let b = yy * NBX + (bx + NBX + ox - 1u) % NBX;
+      for (var s = lists[BSTART + b]; s < lists[BSTART + b + 1u]; s++) {
+        let n0 = slots[s * 2u];
+        if ((bitcast<u32>(n0.z) >> 16u) != bid) { continue; }
+        let n1 = slots[s * 2u + 1u];
+        let k = sIdx(n1.z);
+        let fk = sFate(n1.z);
+        if (k == i || fk == fa || swapParity(k, t) != 1u) { continue; }
+        let dd = length(wrapd(n0.xy - pa));
+        if (dd > (ra + RADIUS_K * sqrt(max(upk(n0.w).x, 0.1))) * 1.25) { continue; }
+        cand += 1.0;
+        if (rnd() * cand < 1.0) { j = k; fb = fk; pb = n0.xy; }
+      }
+    }
+  }
+  if (j == NONE) { return; }
+  atomicAdd(&atom[CTRL + C_SWAPC], 1u);
+  // 2) Contactos con cada tipo en los dos sitios (sin contar a la pareja).
+  let dpb = wrapd(pb - pa);
+  var aA = 0.0; var aB = 0.0; var bA = 0.0; var bB = 0.0;
+  var seen = 0u;
+  for (var oy = 0u; oy < 3u; oy++) {
+    let yy = (by + NBX + oy - 1u) % NBX;
+    for (var ox = 0u; ox < 3u; ox++) {
+      let b = yy * NBX + (bx + NBX + ox - 1u) % NBX;
+      for (var s = lists[BSTART + b]; s < lists[BSTART + b + 1u]; s++) {
+        let n0 = slots[s * 2u];
+        if ((bitcast<u32>(n0.z) >> 16u) != bid) { continue; }
+        let d = wrapd(n0.xy - pa);
+        if (dot(d, d) > R2) { continue; }
+        let n1 = slots[s * 2u + 1u];
+        let k = sIdx(n1.z);
+        if (k == i || k == j) { continue; }
+        let fk = sFate(n1.z);
+        if (fk != fa && fk != fb) { continue; }
+        seen++;
+        if (seen > 48u) { break; }
+        let c = (ra + RADIUS_K * sqrt(max(upk(n0.w).x, 0.1))) * 1.25;
+        let inA = select(0.0, 1.0, length(d) < c);
+        let inB = select(0.0, 1.0, length(d - dpb) < c);
+        if (fk == fa) { aA += inA; aB += inB; } else { bA += inA; bB += inB; }
+      }
+    }
+  }
+  // Peso de cada tipo: 1 más su gen de cohesión (la evolución puede reforzar el agrupamiento de un
+  // tipo). Con sólo el gen el empuje era demasiado débil: los genes suelen quedar cerca de cero.
+  let wa = 1.0 + clamp(gene(g, fa), 0.0, 2.0);
+  let wb = 1.0 + clamp(gene(g, fb), 0.0, 2.0);
+  let dE = wa * (aB - aA) + wb * (bA - bB);
+  // Sólo si gana contactos con su tipo (aceptar también los neutros, como una temperatura, no ayudó).
+  if (dE < 0.5) { return; }
+  let prio = (min(u32(max(dE, 0.0) * 64.0), 2047u) << 21u) | ((pcg(i ^ t) & 1u) << 20u);
+  atomicMax(&atom[SWP + j], prio | i | 0x80000000u);
+}
+@compute @workgroup_size(${WG}) fn swapApply(@builtin(global_invocation_id) gid: vec3u) {
+  let j = gid.x;
+  if (j >= MAXC) { return; }
+  let v = atomicLoad(&atom[SWP + j]);
+  if (v == 0u) { return; }
+  atomicStore(&atom[SWP + j], 0u);
+  let i = v & 0xFFFFFu;
+  if (metaB[i].w == 0u || metaB[j].w == 0u) { return; }
+  atomicAdd(&atom[CTRL + C_SWAPS], 1u);
+  let pi = cells[RB + i];
+  let pj = cells[RB + j];
+  cells[RB + i] = vec4f(pj.xy, pi.zw);
+  cells[RB + j] = vec4f(pi.xy, pj.zw);
 }
 
 fn thinkCell(i: u32, thinkNow: bool) {
@@ -1840,7 +1949,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickResolve', 1], ['orgAccum', WG], ['pickWrite', 1],
     ['clearGacc', WG], ['genomeAccum', WG], ['genomeSummary', WG],
     ['ccInit', WG], ['ccHook', WG], ['ccJump', WG], ['ccCount', WG], ['ccSize', WG],
-    ['fragClear', WG], ['fragMax', WG], ['fragSplit', WG],
+    ['fragClear', WG], ['fragMax', WG], ['fragSplit', WG], ['swapPropose', WG], ['swapApply', WG],
     ['miniClear', WG], ['miniAccum', WG],
   ];
 
@@ -2165,7 +2274,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[100] = p.germline ? 1 : 0; f[101] = p.somaBonus || 0; f[102] = p.germCohesion || 0; f[103] = p.bodyGap || 0;
       f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
-      f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = 0;
+      f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2175,7 +2284,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       pass.dispatchWorkgroups(Math.max(1, Math.ceil(n / e.wg)));
     }
 
-    encodeTick(pass, reorder, sizes) {
+    encodeTick(pass, reorder, sizes, k) {
       const L = this.L;
       if (reorder) {
         this.dispatch(pass, 'clearBins', L.NB);
@@ -2202,6 +2311,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         }
       }
       this.dispatch(pass, 'think', L.MAX);
+      // Intercambio de vecinas: cada `swapEvery` ticks (cuesta ~25 % de un tick cada vez).
+      if (this.p.swapRate > 0 && this.p.germline && this.p.bodies && (k | 0) % (this.p.swapEvery || 1) === 0) { this.dispatch(pass, 'swapPropose', L.MAX); this.dispatch(pass, 'swapApply', L.MAX); }
       this.dispatch(pass, 'shareFood', L.FN);
       this.dispatch(pass, 'metabolism', L.MAX);
       this.dispatch(pass, 'births', BCAP);
@@ -2387,7 +2498,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       for (let t = 0; t < ticks; t++) {
         const k = this.tick + t;
         const ph = (k % 64) - 8;   // fase del recuento de organismos: ticks 8–12 de cada 64
-        this.encodeTick(pass, this.p.reorderEvery > 0 && k % this.p.reorderEvery === 0, ph >= 0 && ph <= 4 ? ph : -1);
+        this.encodeTick(pass, this.p.reorderEvery > 0 && k % this.p.reorderEvery === 0, ph >= 0 && ph <= 4 ? ph : -1, k);
       }
       if (doStats) { this.dispatch(pass, 'clearStats', STATS_N); this.dispatch(pass, 'stats', L.MAX); }
       if (doSample) this.dispatch(pass, 'sampleCells', SAMPLE_N);
@@ -2525,7 +2636,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         maxGen: a[s + 60],
         meanMass: n ? a[s + 62] / 100 / n : 0,
         genomes: this.L.GMAX - a[8],
-        births: a[5], deaths: a[6], kills: a[7],
+        births: a[5], deaths: a[6], kills: a[7], swaps: a[12], swapTries: a[13],
         season: this.season(),
       };
       this.lastStats = st;

@@ -12,7 +12,7 @@ timeline
   30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
   30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
   30 nov, tarde : Online : Núcleos más claros
-  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos : Orden por tipo robusto
+  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos : Orden por tipo robusto : Intercambio de vecinas
 ```
 
 ## Índice
@@ -34,9 +34,10 @@ timeline
 15. [Organismos más cohesivos: cada tipo en su sitio](#15-organismos-más-cohesivos-cada-tipo-en-su-sitio)
 16. [Ver los organismos y seleccionarlos](#16-ver-los-organismos-y-seleccionarlos)
 17. [Revisión de la interfaz y orden por tipo en todas las semillas](#17-revisión-de-la-interfaz-y-orden-por-tipo-en-todas-las-semillas)
-18. [Lo que aprendimos: principios](#18-lo-que-aprendimos-principios)
-19. [Trampas y errores](#19-trampas-y-errores)
-20. [Estado actual y próximos pasos](#20-estado-actual-y-próximos-pasos)
+18. [Intercambio de vecinas: organelas](#18-intercambio-de-vecinas-organelas)
+19. [Lo que aprendimos: principios](#19-lo-que-aprendimos-principios)
+20. [Trampas y errores](#20-trampas-y-errores)
+21. [Estado actual y próximos pasos](#21-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -390,7 +391,39 @@ Es lo que pedía la adhesión diferencial de Steinberg: que las células puedan 
 
 ![Organismo de 81 células: germen ámbar en el centro y soma azul (protección) y magenta (movimiento) alrededor](docs/bitacora/25-germen-dentro-soma-fuera.jpg)
 
-## 18. Lo que aprendimos: principios
+## 18. Intercambio de vecinas: organelas
+
+*30 de noviembre, noche.*
+
+**La idea.** En un tejido rígido una célula no puede adelantarse a sus vecinas, y los dominios de un mismo tipo (organelas) no llegan a formarse. Los tejidos reales se reordenan intercambiando vecinas (transiciones T1), y el modelo de Potts de Graner y Glazier lo simula intercambiando sitios.
+
+**Cómo es en la GPU:**
+- Cada tick, la mitad de las células, elegidas al azar, son «proponentes». Cada una elige una vecina en contacto, del mismo organismo, de otro tipo y que sea «receptora».
+- Cuenta cuántos contactos con su propio tipo tendría cada una en el sitio de la otra. Propone el intercambio si la suma mejora, pesando cada tipo con 1 + su gen de cohesión: la evolución puede reforzar que un tipo se agrupe.
+- Cada receptora acepta a lo sumo una propuesta, la de mayor ganancia, con un entero atómico por célula. Después se intercambian las posiciones de las dos.
+- Ocurren unos 390 intercambios por tick, de 2.400 propuestas con pareja.
+
+**Qué salió** (homofilia de contactos dentro de cada organismo: 0 = tipos mezclados al azar, 1 = dominios puros):
+
+| Variante | Semillas | Organelas | Soma hacia fuera |
+|---|---|---|---|
+| Sin intercambio | 1 · 3 · 5 | 0,25 · 0,05 · 0,32 | +0,19 · +0,14 · +0,25 |
+| Peso = sólo el gen de cohesión | 1 · 3 · 5 | 0,24 · 0,18 · 0,09 | sin mejora |
+| Peso fijo 1 | 1 · 3 · 5 | **0,34 · 0,34 · 0,25** | +0,17 · +0,27 · +0,18 |
+| **Peso 1 + gen** (el elegido) | 1 · 3 · 5 | **0,23 · 0,42** · 0,07 (casi sin soma) | +0,14 · +0,30 · +0,12 |
+| Cada 2 ticks | 1 · 3 · 5 · 7 | 0,24 · 0,14 · 0,36 · 0,12 | +0,08 a +0,29 |
+| Aceptando también los neutros | 1 · 3 · 5 · 7 | 0,29 · 0,20 · 0,20 · 0,06 | +0,04 a +0,19 |
+
+**Lo que aprendimos:**
+- Con el peso sólo del gen, el empuje era muy débil: los genes de cohesión suelen quedar cerca de cero. Con una base de 1, las organelas pasan de ~0,17 de media a ~0,3 donde hay soma.
+- No apila células y el soma sigue quedando hacia fuera.
+- Cada 2 ticks rinde menos.
+- Aceptar los intercambios neutros (para que una célula aislada vague hasta encontrar a las suyas) no ayudó.
+- **El precio:** un 27 % más de tiempo por tick. El deslizador «Intercambio de vecinas» lo baja o lo apaga.
+
+**Lo que se ve:** la mejora es medible pero modesta. De cerca, el soma suele estar en grupos de 2 a 5 células dentro del germen, no en organelas grandes y nítidas. Un límite de fondo: el soma no se divide, así que cada célula de soma nace al lado de una madre de germen, en cualquier parte del organismo, y hay que juntarlas después.
+
+## 19. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -408,7 +441,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 19. Trampas y errores
+## 20. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -423,8 +456,9 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Fragmentación: los trozos menores pasan a ser organismos nuevos |
 | Con zoom, el tejido era una mancha amarilla | Captura de la versión online | De cerca, discos opacos con membrana en vez de luz sumada |
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
+| Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 20. Estado actual y próximos pasos
+## 21. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;
@@ -437,11 +471,11 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Con fragmentación y más rigidez dentro del cuerpo, los organismos duplican su tamaño (mediana 20–27) y dejan de apilarse.
 - Con deslizamiento entre tipos y adhesión del mismo tipo, el soma queda hacia fuera en las tres semillas probadas (+0,11 a +0,21).
 
-**Lo pendiente:** organelas claras (dominios del mismo tipo que no sean sólo capas). Hoy son débiles y dependen de la semilla.
+**Lo pendiente:** organelas grandes y nítidas. Con el intercambio de vecinas la homofilia sube a ~0,3, pero se ven grupos de 2–5 células, no órganos.
 
 **Ideas para el siguiente tramo:**
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
-- intercambios de posición entre vecinas del mismo organismo (como el modelo de Potts), para que los dominios puedan formarse sin apilar;
+- que el soma pueda dividirse un número limitado de veces (como las células madre de un tejido), para que cada grupo crezca en su sitio en vez de juntarse después;
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.
 
 ### Reproducir los experimentos

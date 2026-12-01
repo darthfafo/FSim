@@ -84,6 +84,7 @@
     pointer: null,
     selectedId: 0,
     selIdx: 0,
+    selBody: null,
     lastDesc: null,
     selDead: false,
     followNote: '',
@@ -190,7 +191,8 @@
     engine.reset(seed);
     charts.pop.clear(); charts.phase.clear(); charts.muller.clear(); charts.kymo.clear(); sparks.clear();
     charts.scatter.draw({ data: new Float32Array(0), count: 0, stride: 8 }, null);
-    Object.assign(state, { selectedId: 0, lastDesc: null, selDead: false, followNote: '', lastStats: null, prevStats: null, rates: null, genomes: null });
+    Object.assign(state, { selectedId: 0, selBody: null, lastDesc: null, selDead: false, followNote: '', lastStats: null, prevStats: null, rates: null, genomes: null });
+    renderOrgCard();
     setPinned(null);
     renderInspector();
     renderLeaderboard();
@@ -277,8 +279,10 @@
   bindRange('somaBonus', 'somaBonus', v => `×${(1 - v).toFixed(2)} daño`, v => { engine.p.somaBonus = v; });
   bindRange('sigTox', 'sigTox', v => (v === 0 ? 'inocua' : (v * 1000).toFixed(1) + ' ‰'), v => { engine.p.sigTox = v; });
 
-  $('preset').addEventListener('change', e => {
-    const pr = PRESETS.find(p => p.id === e.target.value) || PRESETS[0];
+  $('preset').addEventListener('change', e => applyPreset(e.target.value, true));
+  function applyPreset(id, doReset) {
+    const pr = PRESETS.find(p => p.id === id) || PRESETS[0];
+    $('preset').value = pr.id;
     $('presetHint').textContent = pr.desc;
     const base = engine.kind === 'gpu' ? window.FSimGPU.GPU_DEFAULTS : window.FSim.DEFAULTS;
     const keep = new Set(['seed', 'worldSize', 'founders', 'width', 'height', 'maxCells']);
@@ -289,8 +293,8 @@
       const r = document.querySelector(`input[name="color"][value="${pr.view}"]`);
       if (r) { r.checked = true; onColorMode(); }
     }
-    reset(+$('seed').value);
-  });
+    if (doReset) reset(+$('seed').value);
+  }
 
   function setRunning(on) {
     state.running = on;
@@ -380,6 +384,7 @@
       const moved = Math.hypot(e.clientX - pt.sx, e.clientY - pt.sy) > 4;
       if (!pt.panning && state.tool === 'inspect' && moved) pt.panning = true;
       if (pt.panning) {
+        if (state.selBody != null && $('follow').checked) setFollow(false);
         engine.panBy(e.clientX - pt.lx, e.clientY - pt.ly);
         const w2 = toWorld(canvas, e.clientX, e.clientY);
         pt.x = w2.x; pt.y = w2.y;
@@ -395,7 +400,7 @@
       if (pt.down && !pt.panning && state.tool === 'inspect') {
         state.followNote = '';
         engine.requestInspect({ mode: 'pick', x: pt.x, y: pt.y, r: ui.pickR / engine.view.zoom + 1.5 });
-        showTab('lineages');
+        if (!(engine.p && engine.p.bodies)) showTab('lineages');
       }
       pt.down = false;
       pt.panning = false;
@@ -416,6 +421,7 @@
     $('follow').checked = on;
     engine.setFollow(on, d ? { x: d.x, y: d.y } : null);
     renderInspector();
+    renderOrgCard();
   }
   $('follow').addEventListener('change', e => setFollow(e.target.checked));
 
@@ -483,6 +489,8 @@
     else if (e.key === 'r' || e.key === 'R') reset(+$('seed').value);
     else if (e.key === '0') { engine.resetView(); $('follow').checked = false; }
     else if (e.key === 'f' || e.key === 'F') setFollow(!$('follow').checked);
+    else if (e.key === 'o' || e.key === 'O') findOrganism('find');
+    else if (e.key === 'Escape' && state.selBody != null) clearOrganism();
   });
 
   // ── Resaltado de un genoma ───────────────────────────────────────────────
@@ -557,24 +565,144 @@
   }
 
   function onInspect(desc, req) {
-    if (req.mode === 'id' && req.id !== state.selectedId) return; // respuesta obsoleta
+    if (req.mode === 'id' && (req.id !== state.selectedId || state.selBody != null)) return; // respuesta obsoleta
+    if (req.mode === 'body' && req.body !== state.selBody) return;
+    if (req.mode === 'find' && !desc) {
+      // Nadie llega a ese tamaño todavía: se prueba con organismos más chicos.
+      if (req.minSize > 2) engine.requestInspect({ mode: 'find', minSize: req.minSize > 6 ? 4 : 2 });
+      else { state.orgNote = 'Todavía no hay organismos: espera a que las células se dividan sin separarse.'; renderOrgCard(); }
+      return;
+    }
     if (desc) {
       if (desc.followed) state.followNote = `#${req.id} murió; ahora sigues a una de sus hijas.`;
+      const org = desc.org && desc.org.n >= 2 ? desc.org : null;
+      if (req.mode === 'pick' || req.mode === 'find' || req.mode === 'biggest') {
+        state.selBody = org ? org.body : null;
+        state.orgNote = '';
+      } else if (req.mode === 'body') {
+        if (!org) { state.selBody = null; state.orgNote = 'El organismo se deshizo: lo comieron o se murieron sus células.'; setFollow(false); }
+        else if (org.body !== req.body) { state.selBody = org.body; state.orgNote = 'El organismo se partió: sigues el trozo donde quedó la célula.'; }
+      }
       state.selectedId = desc.id;
       state.selIdx = desc.idx;
       state.lastDesc = desc;
       state.selDead = false;
       engine.followPos = { x: desc.x, y: desc.y };
+      if (req.mode === 'find' || req.mode === 'biggest') focusOrganism(desc);
     } else if (req.mode === 'pick') {
       state.selectedId = 0;
       state.lastDesc = null;
+      state.selBody = null;
     } else {
       state.selDead = true;
+      if (state.selBody != null) { state.selBody = null; state.orgNote = 'El organismo murió.'; }
     }
     if ((!state.selectedId || state.selDead) && $('follow').checked) setFollow(false);
     renderInspector();
+    renderOrgCard();
     charts.scatter.draw(undefined, desc && !state.selDead ? desc.traits : null);
   }
+
+  // ── Organismo seleccionado (tarjeta sobre el mundo) ────────────────────────
+  const GERM_CSS = '#d98a1c';
+  // Mismo color que el modo «Tipos»: azul protección, verde absorción, magenta movimiento.
+  function funcCss(L) {
+    const m = Math.max(L[0], L[1], L[2], 1e-3), k = L.map(v => v / m);
+    let c = [0, 1, 2].map(j => k[0] * [0.12, 0.32, 1][j] + k[1] * [0.12, 0.9, 0.2][j] + k[2] * [1, 0.1, 0.62][j]);
+    const mx = Math.max(c[0], c[1], c[2], 1);
+    c = c.map(v => Math.round((v / mx) * 255));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+  function findOrganism(mode) {
+    if (!engine || !engine.p.bodies) return;
+    state.orgNote = 'Buscando…';
+    renderOrgCard();
+    engine.requestInspect(mode === 'biggest' ? { mode: 'biggest' } : { mode: 'find', minSize: 12 });
+  }
+  // Acerca la cámara hasta que el organismo ocupe un buen trozo de la pantalla y lo sigue.
+  function focusOrganism(desc) {
+    const n = desc.org ? desc.org.n : 1;
+    const r = 0.7 * Math.sqrt(n) + 1.5;
+    const cv = $('world'), ratio = Math.min(cv.width, cv.height) / Math.max(cv.width, cv.height, 1);
+    engine.view.zoom = Math.min(40, Math.max(6, (engine.L.W * ratio) / (7 * r)));
+    engine.viewChanged = true;
+    setFollow(true);
+  }
+  // Con un organismo seleccionado, la cámara sigue su centro (llega cada 250 ms) acercándose suave.
+  function followOrganism() {
+    const d = state.lastDesc, o = d && d.org;
+    if (state.selBody == null || !o || state.selDead || !$('follow').checked) return;
+    const v = engine.view, W = engine.L.W;
+    if (v.follow) engine.setFollow(false);
+    const wrap = x => x - W * Math.round(x / W);
+    const dx = wrap(o.cx - v.cx), dy = wrap(o.cy - v.cy);
+    if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
+    const k = Math.abs(dx) + Math.abs(dy) > 60 ? 1 : 0.1;
+    v.cx = (((v.cx + dx * k) % W) + W) % W;
+    v.cy = (((v.cy + dy * k) % W) + W) % W;
+    engine.viewChanged = true;   // sin estelas mientras la cámara se mueve
+  }
+  function clearOrganism() {
+    state.selBody = null;
+    state.selectedId = 0;
+    state.lastDesc = null;
+    state.orgNote = '';
+    setFollow(false);
+    renderOrgCard();
+  }
+  function renderOrgCard() {
+    const card = $('orgCard'), btn = $('btnFindOrg');
+    if (!card) return;
+    const bodies = !!(engine && engine.kind === 'gpu' && engine.p.bodies);
+    const d = state.lastDesc, o = d && d.org;
+    const show = bodies && state.selBody != null && o;
+    btn.hidden = !bodies || !!show;
+    if (!show) {
+      card.hidden = !(bodies && state.orgNote);
+      if (!card.hidden) card.innerHTML = `<p class="note">${state.orgNote}</p>`;
+      clearTimeout(state.noteTimer);
+      if (!card.hidden) state.noteTimer = setTimeout(() => { if (state.selBody == null) { state.orgNote = ''; renderOrgCard(); } }, 8000);
+      return;
+    }
+    card.hidden = false;
+    const dead = state.selDead;
+    const names = o.open ? ['tipo 1', 'tipo 2', 'tipo 3'] : ['coraza', 'absorbente', 'motora'];
+    const rows = [];
+    const seg = [];
+    if (o.germline) {
+      rows.push({ c: GERM_CSS, label: 'Germen', n: o.counts[0], f: null });
+      for (let t = 1; t <= 3; t++) if (o.counts[t] || t <= o.types) rows.push({ c: funcCss(o.funcs[t - 1]), label: `Soma ${names[t - 1]}`, n: o.counts[t], f: o.funcs[t - 1] });
+    }
+    for (const r of rows) if (r.n) seg.push(`<i style="flex:${r.n};background:${r.c}"></i>`);
+    const pct = v => Math.round(v * 100);
+    const following = $('follow').checked;
+    card.innerHTML = `
+      <div class="orghead"><b>Organismo</b> <span class="mono">#${o.body}</span>
+        <button class="x" data-org="close" title="Soltar la selección" aria-label="Soltar la selección">✕</button></div>
+      ${dead ? '<p class="note">Murió. Últimos datos:</p>' : state.orgNote ? `<p class="note">${state.orgNote}</p>` : ''}
+      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.adult ? ` · adulto a ${Math.round(o.adult)}` : ''}</div>
+      ${seg.length ? `<div class="orgbar">${seg.join('')}</div>` : ''}
+      ${rows.length ? `<ul class="orgtypes">${rows.map(r => `<li${r.n ? '' : ' class="off"'}>
+        <span class="sw" style="background:${r.c}"></span><span>${r.label}</span><span class="mono">${r.n}</span>
+        ${r.f ? `<span class="fx" title="Reparto de su esfuerzo: protección · absorción · movimiento">${pct(r.f[0])}·${pct(r.f[1])}·${pct(r.f[2])}</span>` : '<span class="fx">se divide</span>'}
+      </li>`).join('')}</ul>` : ''}
+      ${o.germline ? '<p class="legend">Números del soma: % protección · absorción · movimiento.</p>' : ''}
+      <div class="btnrow">
+        ${dead ? '' : `<button data-org="follow" aria-pressed="${following}">${following ? 'Siguiendo' : 'Seguir'}</button>`}
+        <button data-org="next">Otro</button>
+        <button data-org="biggest">El más grande</button>
+      </div>`;
+  }
+  $('orgCard').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const act = b.dataset.org;
+    if (act === 'close') clearOrganism();
+    else if (act === 'follow') setFollow(!$('follow').checked);
+    else if (act === 'next') findOrganism('find');
+    else if (act === 'biggest') findOrganism('biggest');
+  });
+  $('btnFindOrg').addEventListener('click', () => findOrganism('find'));
 
   function onGenomes(g) {
     state.genomes = g;
@@ -739,6 +867,7 @@
       // Red de seguridad: si el escenario cambió de tamaño y el observador no avisó, se reajusta.
       if (stage.clientWidth !== Math.round(state.stageW || 0) || stage.clientHeight !== Math.round(state.stageH || 0)) layout();
       applyBrush();
+      followOrganism();
       let ticks = state.running ? state.stepsPerFrame : 0;
       if (state.stepOnce) { ticks = 1; state.stepOnce = false; }
       const pt = state.pointer;
@@ -751,7 +880,7 @@
         showSignals: $('showSignals').checked,
         trails: $('trails').checked,
         cursor: cur,
-        selected: state.selectedId && !state.selDead ? { id: state.selectedId, idx: state.selIdx } : null,
+        selected: state.selectedId && !state.selDead ? { id: state.selectedId, idx: state.selIdx, body: state.selBody } : null,
       };
       state.tpsCounter += engine.frame(ticks, view);
 
@@ -763,7 +892,9 @@
       if (now - state.lastUi > 250) { state.lastUi = now; updateHud(); }
       if (state.selectedId && !state.selDead && now - state.lastInspect > 250) {
         state.lastInspect = now;
-        engine.requestInspect({ mode: 'id', id: state.selectedId });
+        engine.requestInspect(state.selBody != null
+          ? { mode: 'body', body: state.selBody, id: state.selectedId }
+          : { mode: 'id', id: state.selectedId });
       }
       if (now - state.lastSample > 700) { state.lastSample = now; engine.requestSample(); }
       if (minimap.visible() && now - state.lastMini > 400) { state.lastMini = now; engine.requestMini(state.colorMode); }
@@ -781,6 +912,11 @@
     engine = await createEngine();
     setupForEngine();
     layout();
+    // Arranca en el escenario más rico (organismos complejos) si hay WebGPU; ?escenario=id elige otro.
+    const want = (location.search.match(/[?&]escenario=([\w-]+)/) || [])[1];
+    const avail = PRESETS.filter(p => engine.kind === 'gpu' || !p.gpuOnly);
+    const first = avail.find(p => p.id === want) || avail.find(p => p.id === 'complejos') || avail[0];
+    applyPreset(first.id, false);
     reset(Math.floor(Math.random() * 1e6) + 1);
     requestAnimationFrame(frame);
     window.FSimApp = { get engine() { return engine; }, state, reset, charts, showTab };

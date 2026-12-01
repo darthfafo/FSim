@@ -13,6 +13,10 @@
       <div class="hud" id="hud">Iniciando…</div>
       <div class="badge" id="badge" hidden></div>
       <button class="chip" id="highlightChip" hidden title="Quitar el resaltado"></button>
+      <div class="orgbox">
+        <button class="findorg" id="btnFindOrg" hidden title="Salta a un organismo pluricelular y lo sigue (O)">Ir a un organismo</button>
+        <div class="orgcard" id="orgCard" hidden aria-live="polite"></div>
+      </div>
       <canvas class="minimap" id="minimap" width="192" height="192" hidden title="Mapa del mundo: haz clic o arrastra para moverte" aria-label="Mapa del mundo"></canvas>
     </section>
 
@@ -245,7 +249,7 @@
         </section>
       </div>
 
-      <footer class="keys">Espacio pausa · . paso · R reiniciar · F seguir · 0 vista completa · ?cpu fuerza el motor CPU</footer>
+      <footer class="keys">Espacio pausa · . paso · R reiniciar · O ir a un organismo · Esc soltarlo · F seguir · 0 vista completa · ?cpu fuerza el motor CPU</footer>
     </aside>
   </div>
 

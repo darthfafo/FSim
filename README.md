@@ -4,7 +4,7 @@ Visualizador en el navegador de una simulación de vida unicelular: hasta un mil
 
 ## Abrirlo
 
-**Online:** https://darthfafo.github.io/FSim/ (Chrome, Edge o Safari 18+ con WebGPU).
+**Online:** https://darthfafo.github.io/FSim/ (Chrome, Edge o Safari 18+ con WebGPU). Arranca en «Organismos complejos»: pulsa **Ir a un organismo** (o `O`) para saltar a uno y seguirlo. Con `?escenario=equilibrado` (o cualquier otro id) arranca en otro escenario.
 
 **Bitácora del recorrido:** [BITACORA.md](BITACORA.md): de un punto que come a organismos con línea germinal, etapa por etapa, con lo que funcionó y lo que no.
 
@@ -60,7 +60,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 | Mutación alta | Evolución rápida e inestable. |
 | Multicelulares | Modo cuerpos con uniones, boca (×2) y refugio de tamaño (100 células): ~70–80 % de las células vive en miles de organismos separados (racimos, rosetas, cuerpos redondos, redes ramificadas) que se reproducen soltando propágulos. Activa el color «Cuerpo». |
 | Línea germinal | Como «Multicelulares», pero la red decide si cada hija es soma (no se divide, recibe un 80 % menos de daño, gasta menos y cede su excedente al cuerpo) o germen. El germen se pega más al germen y se agrupa en el centro; un borde mantiene separados los organismos. Germen con el color de su organismo, soma con el complementario. |
-| Organismos complejos | Línea germinal con tres tipos de soma cuyas funciones evolucionan (proteger, absorber, moverse), ciclo de vida con tamaño adulto heredable, cada tipo buscando su sitio según su función y genes de cohesión para organelas. Activa el color «Tipos». |
+| Organismos complejos | Línea germinal con tres tipos de soma cuyas funciones evolucionan (proteger, absorber, moverse), ciclo de vida con tamaño adulto heredable, cada tipo buscando su sitio según su función y genes de cohesión para organelas. Activa el color «Tipos». **Es el escenario inicial** si hay WebGPU. |
 | Organismos | Quórum con toxicidad leve: colonias con zonas concéntricas (centro y borde con células en otro estado), laberintos tipo Turing y campos punteados. Activa el color «Estado». |
 
 ## Colores
@@ -70,7 +70,7 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 - **Energía:** de morado (hambrienta) a amarillo (bien alimentada).
 - **Señales:** magenta = emite A, cian = emite B.
 - **Estado:** el color sale del estado de la red de cada célula (memoria y salidas). Los clones de un mismo linaje cambian de color según su posición, así que se ven capas, núcleos, bordes y tipos celulares que en «Linaje» son invisibles.
-- **Tipos:** ámbar tenue germen (suele ser mayoría); el soma según su función: azul protección, verde absorción, magenta movimiento, y mezclas de esos colores si sus genes reparten el esfuerzo.
+- **Tipos:** gris apagado = célula suelta; ámbar = germen de un organismo; el soma según su función: azul protección, verde absorción, magenta movimiento, y mezclas de esos colores si sus genes reparten el esfuerzo.
 - **Cuerpo:** cada organismo con su propio tono dentro del color de su linaje; las células del borde (pocas vecinas del mismo cuerpo) brillan más. Con línea germinal, el germen lleva el color de su organismo y el soma el complementario, más oscuro: un núcleo rodeado de un anillo de otro color.
 
 ## Datos y linajes
@@ -163,9 +163,11 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - **Vista:** con WebGPU el mundo ocupa todo el escenario, sin franjas: como es un toro, con zoom 1 el lado mayor muestra el mundo entero y en el menor se ve una parte.
 - **Celular:** el panel va debajo del mundo, a todo el ancho. Pellizco con dos dedos: zoom; arrastrar con un dedo: mover; tocar una célula: inspeccionarla. En pantallas pequeñas o táctiles el mundo arranca en 512 (más fluido).
 - **Mapa** (abajo a la derecha): todo el mundo con el modo de color actual y el rectángulo de lo que se está viendo. Clic o arrastre: centra la cámara ahí. Se oculta con «Mapa» en Vista.
-- **Clic** con «Inspeccionar»: selecciona una célula (genoma, clones vivos, conducta actual). `F`: la cámara la sigue. Si muere, pasa a seguir a una de sus hijas.
+- **Organismos** (escenarios con modo cuerpos): **clic** en una célula de un organismo lo selecciona entero. El resto del mundo queda en penumbra, la cámara sigue su centro y una tarjeta arriba a la derecha muestra cuántas células tiene, su tamaño adulto y cuántas hay de cada tipo, con el reparto de funciones del soma (% protección · absorción · movimiento). Botones: **Ir a un organismo** (`O`, uno al azar de 12 células o más; los grandes salen más), **Otro**, **El más grande** y **Seguir**. `Esc` o la ✕ lo suelta. Si se parte, sigue al trozo donde quedó la célula; si se deshace, avisa.
+- **Zoom:** de lejos, cada célula es un punto luminoso (mezcla aditiva); de cerca, un disco opaco con membrana oscura y, si cabe, núcleo. Así un tejido apretado se ve como células y no como una mancha.
+- **Clic** con «Inspeccionar» (sin modo cuerpos): selecciona una célula (genoma, clones vivos, conducta actual). `F`: la cámara la sigue. Si muere, pasa a seguir a una de sus hijas.
 - **Sembrar / Nutrientes / Exterminar:** intervenciones sobre el mundo.
-- `Espacio` pausa · `.` paso a paso · `R` reiniciar.
+- `Espacio` pausa · `.` paso a paso · `R` reiniciar · `O` ir a un organismo · `Esc` soltarlo.
 
 ## Estructura
 

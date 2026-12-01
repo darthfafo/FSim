@@ -12,7 +12,7 @@ timeline
   30 nov, mañana : Buscando membrana y núcleo : Organismos como unidad
   30 nov, mediodía : El tamaño importa : Visor y rendimiento : Línea germinal
   30 nov, tarde : Online : Núcleos más claros
-  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes
+  30 nov, noche : Tipos de soma : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos
 ```
 
 ## Índice
@@ -32,9 +32,10 @@ timeline
 13. [Tipos de soma](#13-tipos-de-soma)
 14. [Funciones abiertas, ciclo de vida y el lugar de cada tipo](#14-funciones-abiertas-ciclo-de-vida-y-el-lugar-de-cada-tipo)
 15. [Organismos más cohesivos: cada tipo en su sitio](#15-organismos-más-cohesivos-cada-tipo-en-su-sitio)
-16. [Lo que aprendimos: principios](#16-lo-que-aprendimos-principios)
-17. [Trampas y errores](#17-trampas-y-errores)
-18. [Estado actual y próximos pasos](#18-estado-actual-y-próximos-pasos)
+16. [Ver los organismos y seleccionarlos](#16-ver-los-organismos-y-seleccionarlos)
+17. [Lo que aprendimos: principios](#17-lo-que-aprendimos-principios)
+18. [Trampas y errores](#18-trampas-y-errores)
+19. [Estado actual y próximos pasos](#19-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -329,7 +330,33 @@ Por fin los organismos crecen, al doble, y dejan de ser pilas; en pantalla se ve
 
 **Lo que sigue pendiente:** que con organismos de este tamaño el orden por tipo sea robusto en todas las semillas, y organelas.
 
-## 16. Lo que aprendimos: principios
+## 16. Ver los organismos y seleccionarlos
+
+*30 de noviembre, noche.*
+
+**El problema, visto desde fuera:** al abrir la versión online «no se ve nada, y no se pueden seleccionar organismos pluricelulares». Tenía tres causas:
+- **La página arrancaba en «Equilibrado»,** un escenario sin organismos: todo lo de las etapas 7 a 15 sólo aparecía eligiendo otro escenario.
+- **Con zoom, el tejido era una mancha.** Las células se dibujaban con mezcla aditiva (cada una suma su luz), pensada para ver un millón de puntos desde lejos. En un organismo apretado, los discos se solapan, la luz se suma y todo se funde en un amarillo borroso.
+- **El clic seleccionaba una célula, no un organismo,** y el inspector estaba al fondo de la pestaña «Linajes».
+
+**Qué cambiamos:**
+- **Escenario inicial:** «Organismos complejos» con el color «Tipos». Ahí las células sueltas salen en gris apagado y el germen de los organismos en ámbar, así que los organismos resaltan sobre los unicelulares, también en el minimapa. `?escenario=…` elige otro.
+- **Discos opacos de cerca:** cuando una célula mide unos 2,5 píxeles de radio o más, se dibuja como un disco que tapa a los de debajo (mezcla «encima», no suma), con membrana oscura y un núcleo si cabe.
+- **Selección de organismo en la GPU:** al hacer clic, una pasada busca la célula y otra recorre todas las células sumando las de su cuerpo: cuántas hay de cada tipo y la suma de sus posiciones relativas, de la que sale el centro. Cada 250 ms se repite con el identificador del cuerpo, prefiriendo la misma célula y, si no, una de germen. Si el organismo se parte, sigue al trozo donde quedó la célula.
+- **Tarjeta flotante:** tamaño, tamaño adulto, una barra por tipo y el reparto de funciones de cada tipo de soma. El resto del mundo queda en penumbra y la cámara sigue el centro del organismo con suavidad.
+- **Botones para encontrarlos:** «Ir a un organismo» (`O`) elige uno al azar de 12 células o más; cada célula vota, así que los grandes salen más. «El más grande» busca el máximo. Si todavía no hay organismos de ese tamaño, se prueba con 4 y luego con 2.
+- **En el celular,** la tarjeta se compacta abajo a la izquierda, sin tapar el minimapa.
+
+![Un organismo de 435 células seleccionado: germen ámbar y soma claro; el resto en penumbra](docs/bitacora/23-organismo-seleccionado.jpg)
+
+![De cerca, discos opacos con membrana: masas de germen (ámbar) y soma azul y verde](docs/bitacora/24-discos-opacos.jpg)
+
+**Lo que se ve al seguirlos:**
+- Al principio (tick ~1.000) los organismos son frágiles: uno de 59 células quedó en una sola en 250 ticks, devorado.
+- Más adelante, uno de 155 células se partió en uno de 76 y siguió estable durante 1.000 ticks.
+- Hay organismos de más de 400 células con germen y dos tipos de soma, y también organismos «estériles», todo soma y sin germen: un callejón sin salida, porque el soma no se divide.
+
+## 17. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -347,7 +374,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 17. Trampas y errores
+## 18. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -360,20 +387,21 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Soma gigante | Discos enormes que no se dividen | El soma deja de crecer en su masa de división |
 | Fórmula de orden por tipo mal planteada | Todas las células empujaban hacia dentro | Profundidad objetivo por función |
 | Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Fragmentación: los trozos menores pasan a ser organismos nuevos |
+| Con zoom, el tejido era una mancha amarilla | Captura de la versión online | De cerca, discos opacos con membrana en vez de luz sumada |
 
-## 18. Estado actual y próximos pasos
+## 19. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
-- 10 escenarios, desde «Equilibrado» hasta «Organismos complejos»;
+- 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;
 - organismos clonales que se reproducen con propágulos, línea germinal y tipos de soma con funciones que evolucionan;
-- un panel de datos, un minimapa y una interfaz para el celular;
+- un panel de datos, un minimapa, una interfaz para el celular y selección de organismos enteros con su composición;
 - un laboratorio para repetir cada experimento.
 
 **Lo conseguido en el último tramo:**
 - Con tejido cohesivo, cada tipo ya ocupa su sitio: germen dentro, soma fuera. Aparecen anillos de soma como membranas.
 - Con fragmentación y más rigidez dentro del cuerpo, los organismos duplican su tamaño (mediana 20–27) y dejan de apilarse.
 
-**Lo pendiente:** que el orden por tipo sea robusto con organismos de este tamaño (hoy se mantiene en una de dos semillas), y organelas (dominios del mismo tipo).
+**Lo pendiente:** que el orden por tipo sea robusto con organismos de este tamaño, y organelas (dominios del mismo tipo). Un barrido con la rigidez nueva lo confirma: con orden por tipo 1–1,5, el soma queda hacia fuera +0,25 en una semilla y sólo +0,04–0,07 en la otra.
 
 **Ideas para el siguiente tramo:**
 - una entrada explícita de «profundidad» para la red, de modo que el destino de cada hija dependa de dónde nace, como en un embrión;

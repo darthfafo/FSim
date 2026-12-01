@@ -63,8 +63,9 @@ html, body {
 
 .badge {
   position: absolute;
-  top: 10px;
-  right: 12px;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
   font: 600 11px var(--mono);
   letter-spacing: 0.08em;
   padding: 3px 8px;
@@ -247,6 +248,59 @@ input[type="number"], select {
 
 .keys { margin-top: 12px; font: 10.5px var(--mono); color: #5c6575; }
 
+/* Organismo seleccionado: tarjeta flotante arriba a la derecha. */
+.orgbox {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(280px, calc(100% - 24px));
+  pointer-events: none;
+}
+.orgbox > * { pointer-events: auto; }
+.findorg {
+  font: 600 12px var(--mono);
+  background: rgba(10, 12, 16, 0.85);
+  border: 1px solid rgba(126, 240, 196, 0.6);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.findorg:hover { background: rgba(20, 40, 34, 0.92); }
+.orgcard {
+  width: 260px;
+  max-width: 100%;
+  background: rgba(10, 12, 16, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #dfe5ea;
+  backdrop-filter: blur(4px);
+}
+.orgcard .orghead { display: flex; align-items: center; gap: 6px; }
+.orgcard .orghead .mono { color: #9aa6b0; font: 11px var(--mono); }
+.orgcard .x { margin-left: auto; background: none; border: 0; color: #9aa6b0; cursor: pointer; font-size: 13px; padding: 2px 4px; }
+.orgcard .x:hover { color: #fff; }
+.orgcard .note { margin: 6px 0 0; color: #9aa6b0; font-size: 11px; line-height: 1.35; }
+.orgcard .orgsize { margin: 6px 0 6px; }
+.orgcard .orgsize b { font-size: 18px; color: #fff; }
+.orgbar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+.orgbar i { display: block; min-width: 2px; }
+.orgtypes { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.orgtypes li { display: grid; grid-template-columns: 10px 1fr auto 64px; align-items: center; gap: 6px; }
+.orgtypes li.off { opacity: 0.4; }
+.orgtypes .sw { width: 10px; height: 10px; border-radius: 50%; }
+.orgtypes .mono { font: 11px var(--mono); text-align: right; }
+.orgtypes .fx { font: 10px var(--mono); color: #9aa6b0; text-align: right; }
+.orgcard .legend { margin: 6px 0 0; font-size: 10px; color: #7d8790; }
+.orgcard .btnrow { display: flex; gap: 6px; margin: 8px 0 0; }
+.orgcard .btnrow button { flex: 1; font-size: 11px; padding: 5px 6px; }
+
 @media (max-width: 860px) {
   .app { flex-direction: column; height: auto; overflow: visible; }
   .stage { height: 100vw; flex: none; }
@@ -420,4 +474,12 @@ select#preset { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; f
   .segmented span { padding: 9px 2px; font-size: 11.5px; }
   input[type="range"] { height: 26px; }
   .keys { display: none; }
+  /* Tarjeta del organismo compacta, abajo a la izquierda, sin tapar el minimapa. */
+  .orgbox { top: auto; right: auto; bottom: 8px; left: 8px; align-items: flex-start; max-width: calc(100% - 26vw - 24px); }
+  .orgcard { width: 100%; padding: 7px 9px; font-size: 11px; }
+  .orgcard .orgsize { margin: 2px 0 4px; }
+  .orgcard .orgsize b { font-size: 14px; }
+  .orgcard .orgtypes, .orgcard .legend { display: none; }
+  .orgbar { margin-bottom: 4px; }
+  .orgcard .btnrow button { padding: 7px 4px; }
 }

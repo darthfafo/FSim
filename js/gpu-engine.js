@@ -22,6 +22,7 @@
   const SAMPLE_N = 4096;        // células muestreadas para el espacio de rasgos
   const TS = 12;                // floats por muestra
   const CTRL_N = 32, STATS_N = 128, INSP_N = 48;
+  const PICK_MODES = { pick: 1, id: 2, body: 3, find: 4, biggest: 5 };
   // Red: 24 entradas → 24 ocultas (tanh) → 14 salidas. Pesos en f16, en bloques
   // vec4<u32> de 8 pesos: [cabecera] [genes de forma y función ×2] [24 filas × 3 bloques] [14 filas × 3] [sesgos ×2]
   const NI = 24, NH = 24, NO = 14;
@@ -137,7 +138,7 @@
     { value: 'signals', label: 'Señales', hint: 'Magenta = emite A (corto alcance) · Cian = emite B (largo alcance).' },
     { value: 'state', label: 'Estado', hint: 'Color = estado de la red de cada célula (memoria y salidas). Revela capas y tipos celulares dentro de una colonia.' },
     { value: 'body', label: 'Cuerpo', hint: 'Cada organismo con su propio tono dentro del color de su linaje. El borde (pocas vecinas del mismo cuerpo) brilla más. Útil con el modo cuerpos.' },
-    { value: 'celltype', label: 'Tipos', hint: 'Tipo celular (con línea germinal): ámbar tenue = germen · azul = coraza · verde = absorbente · magenta = motora. Sin línea germinal, el linaje en tenue.' },
+    { value: 'celltype', label: 'Tipos', hint: 'Tipo celular (con línea germinal): gris = célula suelta · ámbar = germen de un organismo · azul = coraza · verde = absorbente · magenta = motora. Sin línea germinal, el linaje en tenue.' },
   ];
 
   const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5, celltype: 6 };
@@ -189,7 +190,7 @@
     // atom (u32 atómicos)
     L.DMG = 0; L.XFER = MAX; L.BINC = 2 * MAX; L.DEM = L.BINC + NB; L.DEP = L.DEM + FN;
     L.SDEP = L.DEP + FN; L.GREF = L.SDEP + 2 * SN; L.GACC = L.GREF + GMAX; L.CTRL = L.GACC + GMAX * 8;
-    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 4; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.ATOM_N = L.MINI + 4 * MN * MN;
+    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 16; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.ATOM_N = L.MINI + 4 * MN * MN;
     // lists (u32)
     L.FREE = 0; L.BREQ = MAX; L.GFREE = L.BREQ + BCAP;
     L.GALLOC = L.GFREE + GMAX; L.BSTART = L.GALLOC + GMAX; L.CKEY = L.BSTART + NB + 1;
@@ -314,7 +315,7 @@ struct Params {
   sigDB: f32, sigDecayB: f32, brainEvery: f32, groupDefense: f32,
   toolX: f32, toolY: f32, toolR: f32, toolAmount: f32,
   pickX: f32, pickY: f32, pickR: f32, patchPow: f32,
-  spawnCount: u32, toolMode: u32, pickMode: u32, selId: u32,
+  spawnCount: u32, selBody: u32, pickMode: u32, selId: u32,
   frameSeed: u32, adhCost: f32, adhMutual: f32, regenLogistic: f32,
   waves: array<vec4f, 6>,
   amps: array<vec4f, 2>,
@@ -1413,8 +1414,13 @@ var<workgroup> wst: array<atomic<u32>, 64>;
 @compute @workgroup_size(1) fn pickClear() {
   atomicStore(&atom[PICK], NONE);
   atomicStore(&atom[PICK + 1u], NONE);
+  for (var k = 2u; k < 16u; k++) { atomicStore(&atom[PICK + k], 0u); }
 }
 
+// Modos: 1 la célula más cercana a un punto · 2 una célula por id (o una hija si murió) ·
+// 3 un organismo por su id de cuerpo (prefiere la célula que ya se seguía, luego el germen) ·
+// 4 un organismo al azar de al menos pickR células (cada célula vota: los grandes salen más) ·
+// 5 el organismo más grande.
 @compute @workgroup_size(${WG}) fn pickFind(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x;
   if (i >= MAXC) { return; }
@@ -1426,19 +1432,52 @@ var<workgroup> wst: array<atomic<u32>, 64>;
   } else if (P.pickMode == 2u) {
     if (mt.x == P.selId) { atomicMin(&atom[PICK], i); }
     if (mt.y == P.selId) { atomicMin(&atom[PICK + 1u], i); }
+  } else if (P.pickMode == 3u) {
+    if (bitcast<u32>(cells[RAUX + i].z) == P.selBody) {
+      let pr = select(select(1u, 2u, (mt.z >> 30u) != 0u), 0u, mt.x == P.selId);
+      atomicMin(&atom[PICK], (pr << 20u) | i);
+    }
+    if (mt.x == P.selId) { atomicMin(&atom[PICK + 1u], i); }
+  } else if (P.pickMode == 4u) {
+    if (cellSize(i) >= P.pickR) { atomicMax(&atom[PICK + 2u], ((pcg(i ^ P.frameSeed) & 0xFFFu) << 20u) | i | 0x80000000u); }
+  } else if (P.pickMode == 5u) {
+    atomicMax(&atom[PICK + 2u], (min(u32(cellSize(i)), 2047u) << 20u) | i | 0x80000000u);
   }
 }
 
-@compute @workgroup_size(1) fn pickWrite() {
+// Decide la célula elegida (PICK+3), si es un relevo (PICK+4) y su cuerpo (PICK+5).
+@compute @workgroup_size(1) fn pickResolve() {
   let v0 = atomicLoad(&atom[PICK]);
   let v1 = atomicLoad(&atom[PICK + 1u]);
+  let v2 = atomicLoad(&atom[PICK + 2u]);
   var idx = NONE;
   var followed = 0u;
-  if (P.pickMode == 1u) {
-    if (v0 != NONE) { idx = v0 & 0xFFFFFu; }
-  } else {
+  if (P.pickMode == 1u || P.pickMode == 3u) {
+    if (v0 != NONE) { idx = v0 & 0xFFFFFu; } else if (v1 != NONE) { idx = v1; followed = 2u; }
+  } else if (P.pickMode == 2u) {
     if (v0 != NONE) { idx = v0; } else if (v1 != NONE) { idx = v1; followed = 1u; }
-  }
+  } else if (v2 != 0u) { idx = v2 & 0xFFFFFu; }
+  atomicStore(&atom[PICK + 3u], idx);
+  atomicStore(&atom[PICK + 4u], followed);
+  if (idx != NONE) { atomicStore(&atom[PICK + 5u], bitcast<u32>(cells[RAUX + idx].z)); }
+}
+
+// Composición y centro del organismo de la célula elegida: células por tipo (PICK+6..9) y suma de
+// desplazamientos respecto a ella en 1/16 de unidad (PICK+10, 11; enteros con signo).
+@compute @workgroup_size(${WG}) fn orgAccum(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= MAXC || P.bodies < 0.5 || metaB[i].w == 0u) { return; }
+  let idx = atomicLoad(&atom[PICK + 3u]);
+  if (idx == NONE || bitcast<u32>(cells[RAUX + i].z) != atomicLoad(&atom[PICK + 5u])) { return; }
+  atomicAdd(&atom[PICK + 6u + (metaB[i].z >> 30u)], 1u);
+  let d = wrapd(cells[RA + i].xy - cells[RA + idx].xy);
+  atomicAdd(&atom[PICK + 10u], bitcast<u32>(i32(round(d.x * 16.0))));
+  atomicAdd(&atom[PICK + 11u], bitcast<u32>(i32(round(d.y * 16.0))));
+}
+
+@compute @workgroup_size(1) fn pickWrite() {
+  let idx = atomicLoad(&atom[PICK + 3u]);
+  let followed = atomicLoad(&atom[PICK + 4u]);
   if (idx == NONE) { outb[INSP] = 0u; return; }
   let mt = metaB[idx];
   let pv = cells[RA + idx];
@@ -1467,6 +1506,22 @@ var<workgroup> wst: array<atomic<u32>, 64>;
   outb[INSP + 28u] = bid;
   outb[INSP + 29u] = u32(cellSize(idx));
   outb[INSP + 30u] = mt.z >> 30u;
+  // Organismo: células por tipo, centro y funciones de cada tipo de soma según su genoma.
+  let nOrg = atomicLoad(&atom[PICK + 6u]) + atomicLoad(&atom[PICK + 7u]) + atomicLoad(&atom[PICK + 8u]) + atomicLoad(&atom[PICK + 9u]);
+  for (var k = 0u; k < 4u; k++) { outb[INSP + 31u + k] = atomicLoad(&atom[PICK + 6u + k]); }
+  let sum = vec2f(f32(bitcast<i32>(atomicLoad(&atom[PICK + 10u]))), f32(bitcast<i32>(atomicLoad(&atom[PICK + 11u]))));
+  let cq = pv.xy + sum / (16.0 * max(f32(nOrg), 1.0));
+  let cen = vec2f(wrapf(cq.x, P.W), wrapf(cq.y, P.W));
+  outb[INSP + 35u] = bitcast<u32>(cen.x);
+  outb[INSP + 36u] = bitcast<u32>(cen.y);
+  let open = P.openFunctions > 0.5;
+  for (var t = 1u; t <= 3u; t++) {
+    let fl = funcLevels(mt.w - 1u, t, open);
+    outb[INSP + 34u + 3u * t] = bitcast<u32>(fl.x);
+    outb[INSP + 35u + 3u * t] = bitcast<u32>(fl.y);
+    outb[INSP + 36u + 3u * t] = bitcast<u32>(fl.z);
+  }
+  outb[INSP + 46u] = bitcast<u32>(P.adultMin + 300.0 / (1.0 + exp(-gene(mt.w - 1u, 13u))));
 }
 `;
   }
@@ -1547,7 +1602,11 @@ fn colorOf(mode: u32, gl: bool, open: bool, ii: u32, body: vec4f, idv: vec4f) ->
       // El germen, atenuado: suele ser mayoría y taparía a los especialistas. El soma, por su mezcla
       // de funciones: azul protección, verde absorción, magenta movimiento (canales secundarios bajos
       // para que, aunque se apilen, conserven el tono).
-      if (ft == 0u) { c = vec3f(0.55, 0.3, 0.02); }
+      // Germen de un organismo: ámbar; célula suelta (organismo de 1): gris pardo apagado, para que
+      // los organismos resalten sobre el fondo de unicelulares.
+      let osz = unpack2x16float(bitcast<u32>(cells[RAUX + ii].w)).y;
+      if (ft == 0u && osz < 1.5) { c = vec3f(0.16, 0.14, 0.12); }
+      else if (ft == 0u) { c = vec3f(0.8, 0.45, 0.04); }
       else {
         let L = funcLevels(metaB[ii].w - 1u, ft, open);
         let k = L / max(max(L.x, max(L.y, L.z)), 1e-3);
@@ -1577,7 +1636,7 @@ struct RP {
   cursor: vec4f,
   cursorColor: vec4f,
   rs: f32, highlight: u32, texW: f32, texH: f32,
-  bloom: f32, germ: f32, openF: f32, pad2: f32,
+  bloom: f32, germ: f32, openF: f32, selBody: u32,
 };
 @group(0) @binding(0) var<uniform> R: RP;
 @group(0) @binding(1) var<storage, read> cells: array<vec4f>;
@@ -1646,6 +1705,8 @@ fn viewCenter() -> vec2f {
 fn cellColor(ii: u32, body: vec4f, idv: vec4f) -> vec3f {
   var c = colorOf(R.colorMode, R.germ > 0.5, R.openF > 0.5, ii, body, idv);
   if (R.highlight != NONE && metaB[ii].w - 1u != R.highlight) { c = vec3f(dot(c, vec3f(0.33))) * 0.05; }
+  // Organismo seleccionado: el resto del mundo queda en penumbra y sin color.
+  if (R.selBody != NONE && bitcast<u32>(cells[RAUX + ii].z) != R.selBody) { c = vec3f(dot(c, vec3f(0.3))) * 0.22; }
   return c;
 }
 
@@ -1685,6 +1746,20 @@ struct PO {
   let pol = 0.8 + 0.3 * dot(v.uv / max(d, 1e-3), v.head) * min(r * 2.0, 1.0);
   let rim = mix(1.0, 0.4, smoothstep(0.72, 1.0, r));
   return vec4f(v.col * edge * pol * rim * 0.85, 1.0);
+}
+
+// Mucho zoom: discos opacos que se tapan entre sí (mezcla «encima», no suma), con membrana oscura y,
+// si caben, un núcleo; así un tejido apretado se ve como células y no como una mancha.
+@fragment fn fsDisc(v: VO) -> @location(0) vec4f {
+  let d = length(v.uv);
+  let rad = max(v.rad, 1.2);
+  let a = 1.0 - smoothstep(rad - 0.7, rad + 0.7, d);
+  if (a <= 0.0) { discard; }
+  let r = d / rad;
+  let pol = 0.85 + 0.25 * dot(v.uv / max(d, 1e-3), v.head) * min(r * 2.0, 1.0);
+  let mem = mix(1.0, 0.3, smoothstep(0.74, 0.96, r));
+  let nuc = select(1.0, mix(0.55, 1.0, smoothstep(0.2, 0.3, r)), rad > 7.0);
+  return vec4f(v.col * (pol * mem * nuc * 0.9 * a), a);
 }
 
 @vertex fn vsFull(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
@@ -1731,7 +1806,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     c += a * vec3f(0.45, 0.05, 0.35) + b * vec3f(0.03, 0.3, 0.42);
   }
   var o = vec3f(1.0) - exp(-c * R.toneGain);
-  if (selValid()) {
+  if (selValid() && R.selBody == NONE) {
     let sp = cells[RA + R.selIdx].xy;
     let rr = RADIUS_K * sqrt(max(cells[RBODY + R.selIdx].x, 0.1)) * R.scale;
     let k = ringMask(length(wrapW(w - sp)) * R.scale, rr + 9.0 * R.dpr, 1.6 * R.dpr);
@@ -1754,7 +1829,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     ['births', WG], ['commit', 1], ['genomeGC', WG], ['foodInit', WG], ['foodUpdate', WG],
     ['foodCopy', WG], ['sigUpdate', WG], ['sigCopy', WG], ['allocGenome', 1], ['spawn', WG],
     ['spawnCommit', 1], ['killArea', WG], ['addFood', WG], ['clearStats', WG], ['stats', WG],
-    ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickWrite', 1],
+    ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickResolve', 1], ['orgAccum', WG], ['pickWrite', 1],
     ['clearGacc', WG], ['genomeAccum', WG], ['genomeSummary', WG],
     ['ccInit', WG], ['ccHook', WG], ['ccJump', WG], ['ccCount', WG], ['ccSize', WG],
     ['fragClear', WG], ['fragMax', WG], ['fragSplit', WG],
@@ -1919,7 +1994,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       });
       const rpl = dev.createPipelineLayout({ bindGroupLayouts: [rbgl] });
       const add = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
-      [this.fadePipe, this.cellPipe, this.presentPipe, this.pointPipe] = await Promise.all([
+      const over = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' };
+      [this.fadePipe, this.cellPipe, this.presentPipe, this.pointPipe, this.discPipe] = await Promise.all([
         dev.createRenderPipelineAsync({
           layout: rpl, vertex: { module: rmod, entryPoint: 'vsFull' },
           fragment: { module: rmod, entryPoint: 'fsFade', targets: [{ format: 'rgba16float' }] },
@@ -1939,6 +2015,11 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           layout: rpl, vertex: { module: rmod, entryPoint: 'vsPoint' },
           fragment: { module: rmod, entryPoint: 'fsPoint', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] },
           primitive: { topology: 'point-list' },
+        }),
+        dev.createRenderPipelineAsync({
+          layout: rpl, vertex: { module: rmod, entryPoint: 'vsCell' },
+          fragment: { module: rmod, entryPoint: 'fsDisc', targets: [{ format: 'rgba16float', blend: { color: over, alpha: over } }] },
+          primitive: { topology: 'triangle-strip' },
         }),
       ]);
       this.rbgl = rbgl;
@@ -2057,9 +2138,10 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[44] = pk && pk.mode === 'pick' ? pk.x : 0; f[45] = pk && pk.mode === 'pick' ? pk.y : 0;
       f[46] = pk && pk.mode === 'pick' ? pk.r : 0; f[47] = p.patchPow;
       u[48] = t && t.type === 'spawn' ? t.count : 0;
-      u[49] = 0;
-      u[50] = pk ? (pk.mode === 'pick' ? 1 : 2) : 0;
-      u[51] = pk && pk.mode === 'id' ? pk.id : 0;
+      u[49] = pk && pk.mode === 'body' ? pk.body >>> 0 : 0xFFFFFFFF;
+      u[50] = pk ? PICK_MODES[pk.mode] || 0 : 0;
+      u[51] = pk && (pk.mode === 'id' || pk.mode === 'body') ? pk.id >>> 0 : 0;
+      if (pk && pk.mode === 'find') f[46] = pk.minSize || 8;
       u[52] = (Math.random() * 4294967295) >>> 0;
       f[53] = p.adhCost || 0; f[54] = p.adhMutual || 0; f[55] = p.regenLogistic || 0;
       const w = this.waves || [];
@@ -2300,7 +2382,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       }
       if (doStats) { this.dispatch(pass, 'clearStats', STATS_N); this.dispatch(pass, 'stats', L.MAX); }
       if (doSample) this.dispatch(pass, 'sampleCells', SAMPLE_N);
-      if (pick) { this.dispatch(pass, 'pickClear', 1); this.dispatch(pass, 'pickFind', L.MAX); this.dispatch(pass, 'pickWrite', 1); }
+      if (pick) { this.dispatch(pass, 'pickClear', 1); this.dispatch(pass, 'pickFind', L.MAX); this.dispatch(pass, 'pickResolve', 1); this.dispatch(pass, 'orgAccum', L.MAX); this.dispatch(pass, 'pickWrite', 1); }
       if (doGenomes) { this.dispatch(pass, 'clearGacc', L.GMAX * 8); this.dispatch(pass, 'genomeAccum', L.MAX); this.dispatch(pass, 'genomeSummary', L.GMAX); }
       if (doMini) { this.dispatch(pass, 'miniClear', MN * MN * 4); this.dispatch(pass, 'miniAccum', L.MAX); }
       pass.end();
@@ -2378,7 +2460,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const big = Math.max(this.canvas.width, this.canvas.height);
       const rs = pointMode ? Math.min(1, Math.max(0.3, (L.W * cam.zoom) / big))
         : cam.zoom < 2.5 ? Math.min(1, Math.max(0.5, 1100 / big)) : 1;
-      f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = p.openFunctions ? 1 : 0; f[35] = 0;
+      f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = p.openFunctions ? 1 : 0;
+      u[35] = sel && sel.body != null ? sel.body >>> 0 : 0xFFFFFFFF;
       this.pointMode = pointMode;
       if (rs !== this.lastRs) { this.lastRs = rs; f[4] = 0; }
       f[28] = rs; u[29] = this.highlight == null ? 0xFFFFFFFF : this.highlight;
@@ -2400,7 +2483,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         rp.setPipeline(this.pointPipe);
         rp.draw(L.MAX);
       } else {
-        rp.setPipeline(this.cellPipe);
+        // Discos opacos cuando una célula típica mide al menos ~2,5 px de radio en pantalla.
+        rp.setPipeline(this.scale * RADIUS_K >= 2.5 ? this.discPipe : this.cellPipe);
         rp.draw(4, L.MAX);
       }
       rp.end();
@@ -2489,7 +2573,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       let desc = null;
       if (u[0] === 1) {
         desc = {
-          followed: u[1] === 1, idx: u[2], id: u[3], parent: u[4], gen: u[5], genome: u[6], clones: u[7],
+          followed: u[1] === 1, moved: u[1] === 2, idx: u[2], id: u[3], parent: u[4], gen: u[5], genome: u[6], clones: u[7],
           x: f[8], y: f[9], mass: f[10], energy: f[11], age: f[12], divMass: f[13], speed: f[14],
           hue: f[16], traits: Array.from(f.subarray(16, 28)),
         };
@@ -2499,6 +2583,15 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           { label: 'Memoria 2', text: f[15].toFixed(2) },
         ];
         if (this.p.bodies) desc.extra.push({ label: 'Organismo', text: `#${u[28]} · ${u[29].toLocaleString('es-ES')} ${u[29] === 1 ? 'célula' : 'células'}` });
+        if (this.p.bodies) {
+          const counts = Array.from(u.subarray(31, 35));
+          const funcs = [1, 2, 3].map(t => Array.from(f.subarray(34 + 3 * t, 37 + 3 * t)));
+          desc.org = {
+            body: u[28], n: counts.reduce((a, b) => a + b, 0), counts, funcs,
+            cx: f[35], cy: f[36], adult: this.p.lifeCycle && this.p.germline ? f[46] : 0,
+            germline: !!this.p.germline, open: !!this.p.openFunctions, types: this.p.somaTypes || 1,
+          };
+        }
         if (this.p.bodies && this.p.germline) desc.extra.push({ label: 'Tipo', text: (this.p.openFunctions && u[30] ? `soma · tipo ${u[30]} (funciones según sus genes)` : CELL_TYPES[u[30]]) || '—' });
       }
       if (this.onInspect) this.onInspect(desc, req);
@@ -2524,7 +2617,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       } });
       extra('·stats', [['clearStats', STATS_N], ['stats', L.MAX]]);
       extra('·sample', [['sampleCells', SAMPLE_N]]);
-      extra('·pick', [['pickClear', 1], ['pickFind', L.MAX], ['pickWrite', 1]]);
+      extra('·pick', [['pickClear', 1], ['pickFind', L.MAX], ['pickResolve', 1], ['orgAccum', L.MAX], ['pickWrite', 1]]);
       if (this.p.bodies) {
         extra('·cc (1 de 5 ticks)', [['ccHook', L.MAX], ['ccJump', L.MAX]]);
       }

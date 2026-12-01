@@ -113,6 +113,10 @@
             <label for="somaTypes" title="Cuántos oficios puede tener el soma: coraza, absorbente y motora">Tipos de soma <output id="somaTypesOut"></output></label>
             <input id="somaTypes" type="range" min="1" max="3" step="1" value="1">
           </div>
+          <div class="field gpu-only" hidden>
+            <label for="somaDivs" title="Cuántas veces puede dividirse una célula de soma nacida del germen (sus hijas son de su mismo tipo y gastan una división cada una). 0: el soma nunca se divide">Divisiones del soma <output id="somaDivsOut"></output></label>
+            <input id="somaDivs" type="range" min="0" max="6" step="1" value="0">
+          </div>
           <div class="toggles gpu-only" style="margin-bottom: 10px" hidden>
             <label title="Cada tipo de soma reparte su esfuerzo entre proteger, absorber y moverse según sus genes: la evolución inventa los oficios"><input type="checkbox" id="openFunctions"> Funciones abiertas</label>
           </div>
@@ -184,6 +188,7 @@
             <li><b>Organismos.</b> En modo cuerpos cada célula pertenece a un cuerpo: sólo se pega, comparte energía y se defiende con las de su cuerpo. La red decide si suelta a la hija para fundar otro cuerpo (propágulo); una hija mutante o una célula que se queda sola también empiezan uno. Las uniones hacen que el cuerpo se mueva entero.</li>
             <li><b>Línea germinal.</b> Con organismos y línea germinal, al dividirse la red decide si la hija es soma (no se divide nunca, recibe menos daño y gasta menos) o germen. Es el reparto de tareas de los organismos complejos: unas células se reproducen y otras protegen.</li>
             <li><b>Tipos de soma.</b> Con varios tipos, la madre decide también el oficio de cada hija soma: coraza (menos daño), absorbente (más nutrientes) o motora (más velocidad). Un organismo complejo combina varios.</li>
+            <li><b>Divisiones del soma.</b> Si se permiten, una célula de soma nacida del germen puede dividirse unas pocas veces (como las células madre de un tejido): sus hijas son de su mismo tipo, se quedan en el organismo y nunca mutan, así que la línea germinal sigue siendo la única que transmite cambios.</li>
             <li><b>Funciones abiertas.</b> Con esta opción cada tipo de soma no tiene un oficio fijo: sus genes reparten su esfuerzo entre proteger, absorber y moverse, y especializarse rinde más (rendimiento convexo). La evolución inventa los oficios.</li>
             <li><b>Ciclo de vida y tamaño.</b> En «Organismos complejos», un organismo crece hasta su tamaño adulto (heredable) y desde ahí cada hija de su germen sale como propágulo y funda otro. Si un organismo se parte, el trozo menor pasa a ser un organismo nuevo. Dentro del cuerpo las células son más rígidas para no apilarse.</li>
             <li><b>Orden por tipo.</b> Cada célula estima cuán al borde de su organismo está y busca la profundidad que le toca según su función: germen al centro, protección al borde. Vecinas de distinto tipo pueden intercambiar su sitio si así quedan junto a más células de su tipo. Los tipos distintos se deslizan entre sí (contactos más blandos) y los del mismo tipo se pegan más, así que cada tipo llega a su sitio y puede formar dominios.</li>

@@ -278,6 +278,7 @@
   bindRange('somaTypes', 'somaTypes', v => (v === 1 ? '1 · coraza' : v === 2 ? '2 · + absorbente' : '3 · + motora'), v => { engine.p.somaTypes = v; });
   bindRange('hetSlide', 'hetSlide', v => (v === 0 ? 'no' : v.toFixed(2)), v => { engine.p.hetSlide = v; });
   bindRange('homoAdh', 'homoAdh', v => (v === 0 ? 'no' : '×' + v.toFixed(2)), v => { engine.p.homoAdh = v; });
+  bindRange('somaDivs', 'somaDivs', v => (v === 0 ? 'nunca' : v === 1 ? '1 vez' : `${v} veces`), v => { engine.p.somaDivs = v; });
   bindRange('swapRate', 'swapRate', v => (v === 0 ? 'no' : Math.round(v * 100) + ' %'), v => { engine.p.swapRate = v; });
   bindRange('somaBonus', 'somaBonus', v => `×${(1 - v).toFixed(2)} daño`, v => { engine.p.somaBonus = v; });
   bindRange('sigTox', 'sigTox', v => (v === 0 ? 'inocua' : (v * 1000).toFixed(1) + ' ‰'), v => { engine.p.sigTox = v; });

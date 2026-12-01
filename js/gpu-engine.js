@@ -110,6 +110,7 @@
     hetSlide: 0,          // contactos entre tipos distintos del mismo cuerpo, menos rígidos: se deslizan y se ordenan
     homoAdh: 0,           // adhesión extra entre células del mismo tipo (según su gen de cohesión), sin acercarlas más
     swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
+    somaDivs: 0,          // divisiones que le quedan a una célula de soma recién nacida del germen (0 = el soma nunca se divide)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
@@ -334,6 +335,7 @@ struct Params {
   somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
+  somaDivs: f32, pad5: f32, pad6: f32, pad7: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -1129,7 +1131,9 @@ ${nnWGSL()}
   cells[RSTATE + i].z = min(dmg / max(m, 0.1) * 8.0, 1.0);
   // Inhibición de la proliferación por contacto: apretada (presión alta) no se divide.
   let crowded = P.crowdLimit > 0.0 && unpack2x16float(bitcast<u32>(cells[RAUX + i].w)).x > P.crowdLimit;
-  if (m >= idv.z && cells[ROUT + i].w > 0.25 && !crowded && !isSoma) {
+  // El soma sólo se divide si le quedan divisiones (bits 26–29): crece en su sitio, como un tejido.
+  let somaLeft = (mt.z >> 26u) & 15u;
+  if (m >= idv.z && cells[ROUT + i].w > 0.25 && !crowded && (!isSoma || somaLeft > 0u)) {
     let r = atomicAdd(&atom[CTRL + C_BIRTH], 1u);
     if (r < BCAP) { lists[BREQ + r] = i; }
   }
@@ -1200,7 +1204,11 @@ fn mutateGenome(src: u32, dst: u32) {
   cells[RACT + c] = cells[RACT + p];
   let nid = atomicAdd(&atom[CTRL + C_NEXTID], 1u);
   var cg = pg;
-  if (rnd() < P.mutProb * P.mutation) {
+  // Una madre de soma (con divisiones restantes) tiene una hija de su mismo tipo, en su organismo,
+  // sin mutar: el soma nunca funda organismos ni transmite cambios (la línea germinal queda intacta).
+  let mFate = select(0u, mt.z >> 30u, P.germline > 0.5 && P.bodies > 0.5);
+  let somaMom = mFate != 0u;
+  if (!somaMom && rnd() < P.mutProb * P.mutation) {
     let k = atomicAdd(&atom[CTRL + C_GMUT], 1u);
     let gfc = atomicLoad(&atom[CTRL + C_GFREE]);
     if (k < gfc) {
@@ -1223,18 +1231,24 @@ fn mutateGenome(src: u32, dst: u32) {
   let grown = P.lifeCycle > 0.5 && P.germline > 0.5 && psz >= adult;
   // Con ciclo de vida, el organismo sólo se reproduce al ser adulto: la red ya no suelta hijas antes.
   let early = pd.x > 0.0 && !(P.lifeCycle > 0.5 && P.germline > 0.5);
-  let newBody = P.bodies > 0.5 && (early || cg != pg || grown);
+  let newBody = P.bodies > 0.5 && !somaMom && (early || cg != pg || grown);
   let cb = select(pa.z, bitcast<f32>(nid), newBody);
   // Línea germinal: la madre decide si la hija es soma; quien funda un cuerpo es siempre germen.
-  let cfate = select(0u, u32(clamp(round(pd.y), 0.0, 3.0)), P.germline > 0.5 && P.bodies > 0.5 && pd.y > 0.5 && !newBody);
+  var cfate = select(0u, u32(clamp(round(pd.y), 0.0, 3.0)), P.germline > 0.5 && P.bodies > 0.5 && pd.y > 0.5 && !newBody);
+  if (somaMom) { cfate = mFate; }
   // La hija hereda el tamaño del organismo de la madre (1 si funda uno nuevo).
   cells[RAUX + c] = vec4f(0.0, 0.0, cb, auxW(0.0, select(psz, 1.0, newBody)));
   // La hija hereda el trozo de la madre (o es su propio trozo si funda cuerpo) hasta el próximo recuento.
   atomicStore(&atom[CC + c], select(atomicLoad(&atom[CC + p]), c, bitcast<u32>(cb) != bitcast<u32>(pa.z)));
   cells[RID + c] = idFromGenome(cg);
-  let gen = (mt.z & 0x3FFFFFFFu) + 1u;
-  metaB[c] = vec4u(nid, mt.x, gen | (cfate << 30u), cg + 1u);
-  metaB[p].z = (mt.z & 0xC0000000u) | gen;
+  let gen = ((mt.z & 0x03FFFFFFu) + 1u) & 0x03FFFFFFu;
+  // Divisiones restantes: el soma nuevo que sale del germen recibe somaDivs; madre e hija de soma
+  // gastan una cada una.
+  let mLeft = (mt.z >> 26u) & 15u;
+  let pLeft = select(0u, max(mLeft, 1u) - 1u, somaMom);
+  let cLeft = select(select(0u, u32(clamp(P.somaDivs, 0.0, 15.0)), cfate != 0u), pLeft, somaMom);
+  metaB[c] = vec4u(nid, mt.x, gen | (cLeft << 26u) | (cfate << 30u), cg + 1u);
+  metaB[p].z = (mt.z & 0xC0000000u) | (pLeft << 26u) | gen;
 }
 
 @compute @workgroup_size(1) fn commit() {
@@ -1460,7 +1474,7 @@ var<workgroup> wst: array<atomic<u32>, 64>;
         atomicAdd(&wst[47u + k], u32(clamp(t[k], 0.0, 1.0) * 1000.0));
       }
       if (t[5] * t[1] > 0.15) { atomicAdd(&wst[59u], 1u); }
-      atomicMax(&wst[60u], mt.z & 0x3FFFFFFFu);
+      atomicMax(&wst[60u], mt.z & 0x03FFFFFFu);
       atomicAdd(&wst[61u], 1u);
       atomicAdd(&wst[62u], u32(cells[RBODY + i].x * 100.0));
     }
@@ -1607,7 +1621,7 @@ var<workgroup> wst: array<atomic<u32>, 64>;
   outb[INSP + 2u] = idx;
   outb[INSP + 3u] = mt.x;
   outb[INSP + 4u] = mt.y;
-  outb[INSP + 5u] = mt.z & 0x3FFFFFFFu;
+  outb[INSP + 5u] = mt.z & 0x03FFFFFFu;
   outb[INSP + 6u] = mt.w - 1u;
   outb[INSP + 7u] = atomicLoad(&atom[GREF + mt.w - 1u]);
   outb[INSP + 8u] = bitcast<u32>(pv.x);
@@ -2002,7 +2016,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(116 * 4);
+      this.uData = new ArrayBuffer(120 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(36 * 4);
@@ -2036,7 +2050,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(116 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(120 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -2275,6 +2289,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
+      f[116] = p.somaDivs || 0; f[117] = 0; f[118] = 0; f[119] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 

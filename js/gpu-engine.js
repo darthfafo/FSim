@@ -1468,9 +1468,13 @@ fn traitVec(i: u32) -> array<f32, 12> {
 }
 
 // Cada grupo acumula en memoria compartida y suma una sola vez al total.
-var<workgroup> wst: array<atomic<u32>, 64>;
+// 0–47 histograma de linaje · 48–58 medias de rasgos · 59 depredadoras · 60 generación máx. ·
+// 61 vivas · 62 masa · 63 en organismos (≥ 2) · 64 en organismos ≥ 20 · 65 nº de organismos ×1000
+// (suma de 1/tamaño) · 66 suma de tamaños/4 · 67–70 germen y soma 1–3 · 71 reserva e/m ×100.
+var<workgroup> wst: array<atomic<u32>, 80>;
 @compute @workgroup_size(64) fn stats(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) li: u32) {
   atomicStore(&wst[li], 0u);
+  if (li < 16u) { atomicStore(&wst[64u + li], 0u); }
   workgroupBarrier();
   let i = gid.x;
   if (i < MAXC) {
@@ -1484,13 +1488,29 @@ var<workgroup> wst: array<atomic<u32>, 64>;
       if (t[5] * t[1] > 0.15) { atomicAdd(&wst[59u], 1u); }
       atomicMax(&wst[60u], mt.z & 0x03FFFFFFu);
       atomicAdd(&wst[61u], 1u);
-      atomicAdd(&wst[62u], u32(cells[RBODY + i].x * 100.0));
+      let bd = cells[RBODY + i];
+      atomicAdd(&wst[62u], u32(bd.x * 100.0));
+      atomicAdd(&wst[71u], u32(clamp(bd.y / max(bd.x, 0.1), 0.0, 2.0) * 100.0));
+      if (P.bodies > 0.5) {
+        let sz = cellSize(i);
+        if (sz >= 2.0) {
+          atomicAdd(&wst[63u], 1u);
+          if (sz >= 20.0) { atomicAdd(&wst[64u], 1u); }
+          atomicAdd(&wst[65u], u32(1000.0 / sz));
+          atomicAdd(&wst[66u], u32(sz * 0.25));
+        }
+        if (P.germline > 0.5) { atomicAdd(&wst[67u + (mt.z >> 30u)], 1u); }
+      }
     }
   }
   workgroupBarrier();
   let v = atomicLoad(&wst[li]);
   if (v != 0u) {
     if (li == 60u) { atomicMax(&atom[STATS + 60u], v); } else { atomicAdd(&atom[STATS + li], v); }
+  }
+  if (li < 16u) {
+    let v2 = atomicLoad(&wst[64u + li]);
+    if (v2 != 0u) { atomicAdd(&atom[STATS + 64u + li], v2); }
   }
 }
 
@@ -2462,7 +2482,13 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         this.tools[this.tools.length - 1] = t;
       } else this.tools.push(t);
     }
-    requestInspect(req) { this.inspectReq = req; }
+    /** Pide una consulta de célula u organismo. Los pedidos del usuario (clic, «Otro», «El más grande»)
+     *  no se pisan con la consulta periódica del seguimiento mientras esperan su turno. */
+    requestInspect(req) {
+      const user = r => r && (r.mode === 'pick' || r.mode === 'find' || r.mode === 'biggest');
+      if (user(this.inspectReq) && !user(req)) return;
+      this.inspectReq = req;
+    }
     requestSample() { this.wantSample = true; }
     requestGenomes() { this.wantGenomes = true; }
     /** Pide el minimapa coloreado con el modo dado (lineage, behavior, …). */
@@ -2658,6 +2684,13 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         predators: n ? a[s + 59] / n : 0,
         maxGen: a[s + 60],
         meanMass: n ? a[s + 62] / 100 / n : 0,
+        // Multicelularidad (modo cuerpos) y estado energético.
+        inOrg: n ? a[s + 63] / n : 0,
+        inOrg20: n ? a[s + 64] / n : 0,
+        organisms: Math.round(a[s + 65] / 1000),
+        orgSizeCell: a[s + 63] ? (a[s + 66] * 4) / a[s + 63] : 0,
+        fates: [a[s + 67], a[s + 68], a[s + 69], a[s + 70]],
+        reserve: n ? a[s + 71] / 100 / n : 0,
         genomes: this.L.GMAX - a[8],
         births: a[5], deaths: a[6], kills: a[7], swaps: a[12], swapTries: a[13],
         season: this.season(),

@@ -75,6 +75,20 @@ Desde la pestaña **Control** se elige un escenario. Cada uno reinicia con otros
 - **Tipos:** gris apagado = célula suelta; ámbar = germen de un organismo; el soma según su función: azul protección, verde absorción, magenta movimiento, y mezclas de esos colores si sus genes reparten el esfuerzo.
 - **Cuerpo:** cada organismo con su propio tono dentro del color de su linaje; las células del borde (pocas vecinas del mismo cuerpo) brillan más. Con línea germinal, el germen lleva el color de su organismo y el soma el complementario, más oscuro: un núcleo rodeado de un anillo de otro color.
 
+## Indicadores (arriba a la izquierda)
+
+Lo necesario para describir el estado del sistema y repetir una corrida:
+
+| Grupo | Indicador | Qué mide |
+|---|---|---|
+| Tiempo | ticks, gen. máx., estación, semilla | Tiempo simulado, generación más alta y forzamiento ambiental. Con la semilla y el escenario la corrida se puede repetir. |
+| Población | células, natalidad/tick, mortalidad/tick, r/tick | Tamaño N y tasas per cápita (nacimientos o muertes por tick ÷ N); r = natalidad − mortalidad, el crecimiento neto. |
+| Diversidad | genomas, linajes efectivos, depredadoras | Genomas distintos vivos; linajes efectivos = e^H, el número de Hill de orden 1 con H la entropía de Shannon del color de linaje (48 clases); fracción de células depredadoras (estructura trófica). |
+| Organismos | en organismos, en ≥ 20, organismos, tamaño medio, soma | Fracción de células en organismos de 2 o más y de 20 o más; número de organismos (Σ 1/tamaño); tamaño medio del organismo en el que vive una célula (ponderado por células); fracción de soma entre las células de organismos. Sólo en modo cuerpos. |
+| Energía | reserva media, masa media | Energía por unidad de masa (condición) y masa media. |
+
+Todo se calcula en la GPU sobre todas las células vivas, cada ~32 ticks. Debajo, en gris, el rendimiento (ticks por segundo y zoom).
+
 ## Datos y linajes
 
 - **Datos:** cifras clave (población, genomas, linajes, % de depredadoras, nacimientos por tick, generación máxima), población apilada herbívoras / depredadoras, ciclo depredador–presa en espacio de fases, linajes en el tiempo (Muller), evolución de la distribución de un rasgo (si se parte en dos bandas, hay diversificación), medias de rasgos y espacio de rasgos. Todas tienen lectura al pasar el ratón.

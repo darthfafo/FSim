@@ -334,6 +334,8 @@ Por fin los organismos crecen, al doble, y dejan de ser pilas; en pantalla se ve
 - también funcionan las herramientas, los siete colores, las pestañas, pausa y paso, el ranking con «Ir» y el cambio de tamaño del mundo;
 - sólo «Especies fundadoras», la semilla y el tamaño del mundo esperan a reiniciar, y ahora lo dicen.
 
+**Indicadores científicos:** el texto de arriba (tick, población, linajes) pasó a un panel con cinco grupos: tiempo y semilla, demografía per cápita, diversidad (linajes efectivos por entropía de Shannon), multicelularidad (células en organismos, número y tamaño de organismos, fracción de soma) y energía.
+
 **Textos corregidos:** las reglas decían «11 salidas» (son 14) y no explicaban las funciones abiertas, el ciclo de vida ni el orden por tipo. La tarjeta dice «adulto desde N»: es el tamaño desde el que el organismo suelta propágulos, no un tope. El 5 % de las células está en organismos que lo pasan, como mucho 1,4 veces, porque el tamaño se mide cada 64 ticks.
 
 **El orden por tipo, otra vez.** Con organismos grandes y rígidos, empujar a cada célula hacia su profundidad no bastaba: el tejido está atascado y las células no pueden adelantarse unas a otras. En una semilla el soma quedaba fuera, en otra no (0). Probamos tres ideas:
@@ -471,6 +473,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Fórmula de orden por tipo mal planteada | Todas las células empujaban hacia dentro | Profundidad objetivo por función |
 | Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Fragmentación: los trozos menores pasan a ser organismos nuevos |
 | Con zoom, el tejido era una mancha amarilla | Captura de la versión online | De cerca, discos opacos con membrana en vez de luz sumada |
+| Los botones de la tarjeta del organismo a veces no respondían | Clics perdidos al azar | La tarjeta se rehacía cada 250 ms: ahora sólo cambian sus datos. Y la consulta periódica pisaba los pedidos del usuario: ahora tienen prioridad |
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 

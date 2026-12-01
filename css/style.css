@@ -33,6 +33,8 @@ html, body {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  overflow: clip;          /* ni el foco ni scrollIntoView pueden desplazar el escenario */
+  container-type: inline-size;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -52,18 +54,32 @@ html, body {
 
 .hud {
   position: absolute;
-  top: 8px;
+  top: 10px;
   left: 10px;
-  font: 11px/1.3 var(--mono);
-  color: rgba(235, 240, 248, 0.85);
-  text-shadow: 0 0 3px #000, 0 0 6px #000;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 2px;
+  max-width: min(780px, calc(100% - 310px));
+  padding: 7px 11px 6px;
+  font: 11px/1.45 var(--mono);
+  color: rgba(225, 231, 240, 0.82);
+  background: rgba(5, 7, 10, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   pointer-events: none;
-  white-space: pre;
 }
+.hud .k { color: #7d8696; font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; padding-top: 1px; white-space: nowrap; }
+.hud .v b { color: #fff; font-weight: 600; }
+.hud .v .it { white-space: nowrap; }
+.hud .v i { font-style: normal; color: #4b525d; margin: 0 2px; }
+.hud .tech { grid-column: 1 / -1; color: #5d6570; font-size: 10px; margin-top: 2px; }
 
 .badge {
   position: absolute;
-  top: 46px;
+  bottom: 50px;
   left: 50%;
   transform: translateX(-50%);
   font: 600 11px var(--mono);
@@ -464,13 +480,20 @@ select#preset { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; f
 #colorMode label:nth-child(4n + 1) span { border-left: 0; }
 #colorMode label:nth-child(n + 5) span { border-top: 1px solid #1d222c; }
 
+/* Escenario angosto: los indicadores usan todo el ancho y la tarjeta del organismo baja a la izquierda. */
+@container (max-width: 980px) {
+  .hud { max-width: calc(100% - 20px); }
+  .orgbox { top: auto; right: auto; bottom: 10px; left: 10px; align-items: flex-start; max-width: calc(100% - clamp(110px, 24vmin, 200px) - 34px); }
+}
 /* ── Celular (al final para ganar a las reglas anteriores) ───────────────── */
 @media (max-width: 860px) {
   .app { flex-direction: column; height: auto; overflow: visible; }
   .stage { height: min(100vw, 72vh); flex: none; }
   .panel { width: 100%; border-left: 0; border-top: 1px solid var(--line); overflow: visible; padding: 0 14px 28px; }
   .brand { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
-  .hud { font-size: 9px; top: 6px; left: 8px; }
+  .hud { font-size: 9px; top: 6px; left: 6px; right: 6px; max-width: none; column-gap: 6px; padding: 5px 7px; }
+  .hud .k { font-size: 8px; }
+  .hud .v i { margin: 0; }
   .minimap { width: 26vw; height: 26vw; right: 8px; bottom: 8px; }
   .transport button, .tabs button { padding-top: 10px; padding-bottom: 10px; }
   .segmented span { padding: 9px 2px; font-size: 11.5px; }

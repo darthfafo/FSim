@@ -656,21 +656,40 @@
     setFollow(false);
     renderOrgCard();
   }
+  // La tarjeta se arma una sola vez y después sólo se actualizan sus datos: si se rehiciera entera
+  // cada 250 ms, un clic que cae entre apretar y soltar se perdería (el botón ya no existiría).
+  function orgCardSkeleton(card) {
+    if (card.dataset.built) return;
+    card.dataset.built = '1';
+    card.innerHTML = `
+      <div class="orghead"><b>Organismo</b> <span class="mono" data-f="id"></span>
+        <button type="button" class="x" data-org="close" title="Soltar la selección (Esc)" aria-label="Soltar la selección">✕</button></div>
+      <div data-f="body"></div>
+      <div class="btnrow">
+        <button type="button" data-org="follow"></button>
+        <button type="button" data-org="next" title="Otro organismo al azar (O)">Otro</button>
+        <button type="button" data-org="biggest">El más grande</button>
+      </div>`;
+  }
   function renderOrgCard() {
     const card = $('orgCard'), btn = $('btnFindOrg');
     if (!card) return;
+    orgCardSkeleton(card);
+    const q = f => card.querySelector(`[data-f="${f}"]`);
+    const head = card.querySelector('.orghead'), row = card.querySelector('.btnrow');
     const bodies = !!(engine && engine.kind === 'gpu' && engine.p.bodies);
     const d = state.lastDesc, o = d && d.org;
     const show = bodies && state.selBody != null && o;
     btn.hidden = !bodies || !!show;
     if (!show) {
       card.hidden = !(bodies && state.orgNote);
-      if (!card.hidden) card.innerHTML = `<p class="note">${state.orgNote}</p>`;
+      head.hidden = true; row.hidden = true;
+      if (!card.hidden) q('body').innerHTML = `<p class="note">${state.orgNote}</p>`;
       clearTimeout(state.noteTimer);
       if (!card.hidden) state.noteTimer = setTimeout(() => { if (state.selBody == null) { state.orgNote = ''; renderOrgCard(); } }, 8000);
       return;
     }
-    card.hidden = false;
+    card.hidden = false; head.hidden = false; row.hidden = false;
     const dead = state.selDead;
     const names = o.open ? ['tipo 1', 'tipo 2', 'tipo 3'] : ['coraza', 'absorbente', 'motora'];
     const rows = [];
@@ -681,10 +700,8 @@
     }
     for (const r of rows) if (r.n) seg.push(`<i style="flex:${r.n};background:${r.c}"></i>`);
     const pct = v => Math.round(v * 100);
-    const following = $('follow').checked;
-    card.innerHTML = `
-      <div class="orghead"><b>Organismo</b> <span class="mono">#${o.body}</span>
-        <button class="x" data-org="close" title="Soltar la selección" aria-label="Soltar la selección">✕</button></div>
+    q('id').textContent = '#' + o.body;
+    q('body').innerHTML = `
       ${dead ? '<p class="note">Murió. Últimos datos:</p>' : state.orgNote ? `<p class="note">${state.orgNote}</p>` : ''}
       <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
       ${seg.length ? `<div class="orgbar">${seg.join('')}</div>` : ''}
@@ -692,12 +709,12 @@
         <span class="sw" style="background:${r.c}"></span><span>${r.label}</span><span class="mono">${r.n}</span>
         ${r.f ? `<span class="fx" title="Reparto de su esfuerzo: protección · absorción · movimiento">${pct(r.f[0])}·${pct(r.f[1])}·${pct(r.f[2])}</span>` : '<span class="fx">se divide</span>'}
       </li>`).join('')}</ul>` : ''}
-      ${o.germline ? '<p class="legend">Números del soma: % protección · absorción · movimiento.</p>' : ''}
-      <div class="btnrow">
-        ${dead ? '' : `<button data-org="follow" aria-pressed="${following}">${following ? 'Siguiendo' : 'Seguir'}</button>`}
-        <button data-org="next">Otro</button>
-        <button data-org="biggest">El más grande</button>
-      </div>`;
+      ${o.germline ? '<p class="legend">Números del soma: % protección · absorción · movimiento.</p>' : ''}`;
+    const fb = row.querySelector('[data-org="follow"]');
+    const following = $('follow').checked;
+    fb.hidden = dead;
+    fb.setAttribute('aria-pressed', String(following));
+    fb.textContent = following ? 'Siguiendo' : 'Seguir';
   }
   $('orgCard').addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -847,18 +864,58 @@
   }
 
   // ── HUD ──────────────────────────────────────────────────────────────────
+  // Indicadores: los que permiten describir y reproducir el estado del sistema (tiempo, semilla,
+  // demografía per cápita, diversidad, estructura trófica, multicelularidad y energía).
+  const pctf = (v, d = 0) => (v * 100).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' %';
+  const num = (v, d = 1) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
   function updateHud() {
     const s = state.lastStats;
     const season = engine.season();
-    const seasonLabel = engine.p.seasonAmp === 0 ? '' : season > 1.15 ? 'verano' : season < 0.85 ? 'invierno' : 'templado';
+    const seasonLabel = engine.p.seasonAmp === 0 ? 'sin estaciones' : season > 1.15 ? 'verano' : season < 0.85 ? 'invierno' : 'templado';
     const z = engine.view.zoom;
-    const line1 = `tick=${fmt(engine.tick)}  pop=${s ? fmt(s.n) : '…'}  ${fmt(state.tps)} pasos/s` + (z > 1.01 ? `  zoom=${z.toFixed(1)}x` : '');
-    const line2 = s
-      ? (s.genomes != null ? `genomas=${fmt(s.genomes)}  ` : '') +
-        `linajes=${s.lineages}  depredadoras=${(s.predators * 100).toFixed(0)}%  gen.máx=${fmt(s.maxGen)}` +
-        (seasonLabel ? `  ${seasonLabel}` : '')
-      : '';
-    $('hud').textContent = line1 + '\n' + line2;
+    const row = (k, items, title) => `<span class="k" title="${title}">${k}</span><span class="v">${items.filter(Boolean).map(t => `<span class="it">${t}</span>`).join(' <i>·</i> ')}</span>`;
+    const b = (v, label) => `<b>${v}</b> ${label}`;
+    let html = row('Tiempo', [
+      b(fmt(engine.tick), 'ticks'),
+      s ? b(fmt(s.maxGen), 'gen. máx.') : '',
+      seasonLabel,
+      b(fmt(+$('seed').value), 'semilla'),
+    ], 'Tiempo simulado, generación más alta y semilla (con la semilla y el escenario la corrida se puede repetir)');
+    if (s) {
+      const n = Math.max(s.n, 1), r = state.rates;
+      html += row('Población', [
+        b(fmt(s.n), 'células'),
+        r ? b(pctf(r.births / n, 2), 'natalidad/tick') : '',
+        r ? b(pctf(r.deaths / n, 2), 'mortalidad/tick') : '',
+        r ? b(((r.births - r.deaths) >= 0 ? '+' : '') + pctf((r.births - r.deaths) / n, 3), 'r/tick') : '',
+      ], 'Tamaño de la población y tasas per cápita por tick; r = natalidad − mortalidad (crecimiento neto)');
+      // Diversidad: número efectivo de linajes (exponencial de la entropía de Shannon, número de Hill de orden 1).
+      let H = 0;
+      for (const p of s.hist) if (p > 0) H -= p * Math.log(p);
+      html += row('Diversidad', [
+        s.genomes != null ? b(fmt(s.genomes), 'genomas') : '',
+        b(num(Math.exp(H)), 'linajes efectivos'),
+        b(pctf(s.predators), 'depredadoras'),
+      ], 'Genomas distintos vivos; linajes efectivos = e^H (entropía de Shannon sobre el color de linaje); fracción de células depredadoras');
+      if (engine.p.bodies && s.inOrg != null) {
+        const inOrg = s.fates ? s.fates : null;
+        const somaN = inOrg ? inOrg[1] + inOrg[2] + inOrg[3] : 0;
+        const orgCells = s.inOrg * s.n;
+        html += row('Organismos', [
+          b(pctf(s.inOrg), 'en organismos'),
+          b(pctf(s.inOrg20), 'en ≥ 20'),
+          b(fmt(s.organisms), 'organismos'),
+          b(fmt(Math.round(s.orgSizeCell)), 'células, tamaño medio'),
+          engine.p.germline && orgCells > 0 ? b(pctf(somaN / orgCells), 'soma') : '',
+        ], 'Células que viven en organismos (2 o más) y en organismos de 20 o más; número de organismos; tamaño medio del organismo en el que vive una célula; fracción de soma entre las células de organismos');
+      }
+      html += row('Energía', [
+        b(num(s.reserve, 2), 'reserva media (e/m)'),
+        b(num(s.meanMass, 2), 'masa media'),
+      ], 'Reserva energética media por unidad de masa (estado de condición) y masa media de las células');
+    }
+    html += `<span class="tech">${fmt(state.tps)} ticks/s${z > 1.01 ? ` · zoom ${num(z)}×` : ''}</span>`;
+    $('hud').innerHTML = html;
     if (s) $('lineageCount').textContent = `· ${s.lineages} con >1 %`;
     const badge = $('badge');
     if (state.error && engine.kind === 'gpu') { badge.hidden = false; badge.textContent = 'ERROR GPU · ver consola'; }

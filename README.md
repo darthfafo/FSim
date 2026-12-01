@@ -6,6 +6,8 @@ Visualizador en el navegador de una simulación de vida unicelular: hasta un mil
 
 **Online:** https://darthfafo.github.io/FSim/ (Chrome, Edge o Safari 18+ con WebGPU). Arranca en «Organismos complejos»: pulsa **Ir a un organismo** (o `O`) para saltar a uno y seguirlo. Con `?escenario=equilibrado` (o cualquier otro id) arranca en otro escenario.
 
+**Presentación:** https://darthfafo.github.io/FSim/presentacion/ · qué es FSim, cómo evolucionó y los principios que usa, en una página.
+
 **Bitácora del recorrido:** [BITACORA.md](BITACORA.md): de un punto que come a organismos con línea germinal, etapa por etapa, con lo que funcionó y lo que no.
 
 En local:

@@ -322,6 +322,8 @@ input[type="number"], select {
 }
 .brand-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .brand-row .engine { margin: 0; text-align: right; }
+.brand h1 .about { font: 500 11px var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); text-decoration: none; border-bottom: 1px dotted currentColor; margin-left: 6px; vertical-align: middle; }
+.brand h1 .about:hover { color: var(--accent); }
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; }
 .tabs button {
   border: 0;

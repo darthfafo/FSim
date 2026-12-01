@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FSim · vida que se inventa sola</title>
+<meta name="description" content="Un millón de células con cerebro propio que compiten, cooperan y se juntan en organismos. Nadie les dijo cómo. Corre en tu navegador. Por Darth Fafo.">
+<meta name="theme-color" content="#06070b">
+<meta property="og:title" content="FSim · vida que se inventa sola">
+<meta property="og:description" content="Un millón de células con cerebro propio que evolucionan hasta formar organismos con tejidos. En el navegador, con WebGPU.">
+<meta property="og:image" content="../docs/bitacora/27-tejidos-en-su-sitio.jpg">
+<style>
+:root {
+  --bg: #06070b;
+  --bg2: #0b0d14;
+  --ink: #eef1f6;
+  --ink2: #b4bac6;
+  --ink3: #7d8594;
+  --line: rgba(255, 255, 255, 0.09);
+  --glass: rgba(255, 255, 255, 0.04);
+  --amber: #f5a524;
+  --mint: #5cf0c2;
+  --violet: #a78bfa;
+  --pink: #ff5fb4;
+  --blue: #5b8cff;
+  --green: #4ade80;
+  --sans: ui-sans-serif, system-ui, -apple-system, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --r: 22px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+.wrap { width: min(1180px, 100% - 40px); margin-inline: auto; }
+.mono { font-family: var(--mono); }
+
+/* ── Ruido y brillo de fondo ─────────────────────────────────────────── */
+body::before {
+  content: "";
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60vw 50vh at 85% 10%, rgba(167, 139, 250, 0.10), transparent 70%),
+    radial-gradient(50vw 50vh at 5% 60%, rgba(92, 240, 194, 0.07), transparent 70%),
+    radial-gradient(60vw 60vh at 60% 110%, rgba(245, 165, 36, 0.08), transparent 70%);
+}
+
+/* ── Navegación ──────────────────────────────────────────────────────── */
+.nav {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 50;
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 7px 7px 18px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: rgba(8, 10, 16, 0.6);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  width: max-content; max-width: calc(100% - 24px);
+}
+.nav .logo { font-weight: 800; letter-spacing: -0.03em; margin-right: 10px; text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.nav .logo i { width: 10px; height: 10px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 12px var(--mint); }
+.nav a.l { font-size: 14px; color: var(--ink2); text-decoration: none; padding: 8px 12px; border-radius: 999px; transition: color .2s, background .2s; }
+.nav a.l:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  font: 600 15px/1 var(--sans); text-decoration: none;
+  padding: 14px 22px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--ink); background: var(--glass);
+  transition: transform .2s, background .2s, border-color .2s, box-shadow .2s;
+}
+.btn:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2); }
+.btn.go { background: var(--ink); color: #07080c; border-color: transparent; box-shadow: 0 10px 40px -10px rgba(92, 240, 194, 0.6); }
+.btn.go:hover { background: #fff; box-shadow: 0 14px 50px -8px rgba(92, 240, 194, 0.8); }
+.nav .btn { padding: 10px 16px; font-size: 14px; }
+@media (max-width: 760px) { .nav a.l { display: none; } }
+
+/* ── Hero ────────────────────────────────────────────────────────────── */
+.hero { position: relative; min-height: 100svh; display: grid; place-items: center; overflow: hidden; }
+#petri { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 46% 34% at 50% 54%, rgba(6, 7, 11, 0.62), rgba(6, 7, 11, 0.2) 70%, transparent), radial-gradient(ellipse 80% 70% at 50% 50%, transparent 40%, rgba(6, 7, 11, 0.85) 85%), linear-gradient(transparent 70%, var(--bg));
+}
+.hero .in { position: relative; z-index: 2; text-align: center; padding: 120px 20px 80px; }
+.kicker {
+  display: inline-flex; align-items: center; gap: 10px;
+  font: 500 13px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--mint); padding: 8px 14px; border-radius: 999px;
+  border: 1px solid rgba(92, 240, 194, 0.25); background: rgba(92, 240, 194, 0.06);
+}
+.kicker b { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); animation: pulse 1.6s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+h1 {
+  font-size: clamp(52px, 11vw, 150px); line-height: 0.92; letter-spacing: -0.055em; font-weight: 850;
+  margin: 26px 0 22px;
+}
+h1 .grad, .grad {
+  background: linear-gradient(100deg, var(--amber) 0%, var(--pink) 35%, var(--violet) 62%, var(--mint) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.lead { text-shadow: 0 1px 18px rgba(6, 7, 11, 0.95), 0 0 4px rgba(6, 7, 11, 0.8); font-size: clamp(18px, 2.2vw, 23px); color: var(--ink2); max-width: 720px; margin: 0 auto 36px; line-height: 1.5; }
+.lead strong { color: var(--ink); font-weight: 600; }
+.ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.scrollhint { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); z-index: 2; font: 12px var(--mono); color: var(--ink3); letter-spacing: 0.1em; }
+
+/* ── Cifras ──────────────────────────────────────────────────────────── */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--glass); margin-top: -40px; position: relative; z-index: 3; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.stat { padding: 26px 24px; border-right: 1px solid var(--line); }
+.stat:last-child { border-right: 0; }
+.stat .n { font-size: clamp(30px, 4vw, 44px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.stat .t { color: var(--ink3); font-size: 14px; margin-top: 8px; line-height: 1.4; }
+@media (max-width: 480px) { .stat { padding: 18px 16px; } .stat .n { font-size: 25px; } .stat .t { font-size: 13px; } }
+@media (max-width: 820px) { .stats { grid-template-columns: 1fr 1fr; } .stat:nth-child(2) { border-right: 0; } .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
+
+/* ── Secciones ───────────────────────────────────────────────────────── */
+section.s { padding: 130px 0 0; }
+.eyebrow { font: 500 13px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink3); display: flex; align-items: center; gap: 12px; }
+.eyebrow::before { content: ""; width: 28px; height: 1px; background: currentColor; }
+h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045em; font-weight: 800; margin: 18px 0 20px; max-width: 900px; }
+.sub { color: var(--ink2); font-size: clamp(17px, 1.6vw, 20px); max-width: 720px; margin: 0; }
+
+/* ── Bento ───────────────────────────────────────────────────────────── */
+.bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-top: 50px; }
+.card {
+  position: relative; border: 1px solid var(--line); border-radius: var(--r);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  padding: 28px; overflow: hidden;
+  transition: border-color .3s, transform .3s;
+}
+.card:hover { border-color: rgba(255, 255, 255, 0.18); }
+.card h3 { font-size: 22px; letter-spacing: -0.02em; margin: 14px 0 8px; line-height: 1.2; }
+.card p { color: var(--ink2); margin: 0; font-size: 16px; }
+.card .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); }
+.card.glow::before { content: ""; position: absolute; width: 300px; height: 300px; border-radius: 50%; filter: blur(70px); opacity: 0.35; right: -80px; top: -80px; background: var(--c, var(--violet)); pointer-events: none; }
+.c2 { grid-column: span 2; } .c3 { grid-column: span 3; } .c4 { grid-column: span 4; }
+.card.img { padding: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.card.img .tx { padding: 28px; display: flex; flex-direction: column; justify-content: flex-end; }
+.card.img img { width: 100%; height: 100%; object-fit: cover; min-height: 260px; }
+.net { font: 13px/1.5 var(--mono); color: var(--ink3); margin-top: 16px; }
+.net b { color: var(--mint); font-weight: 500; }
+@media (max-width: 900px) { .bento { grid-template-columns: 1fr 1fr; } .c2, .c3, .c4 { grid-column: span 2; } .card.img { grid-template-columns: 1fr; } }
+
+/* ── Línea de tiempo ─────────────────────────────────────────────────── */
+.tl { position: relative; margin-top: 60px; }
+.tl::before { content: ""; position: absolute; left: 21px; top: 10px; bottom: 10px; width: 2px; background: linear-gradient(var(--amber), var(--pink), var(--violet), var(--mint)); opacity: 0.6; border-radius: 2px; }
+.step { position: relative; display: grid; grid-template-columns: 44px 1fr; gap: 22px; padding-bottom: 34px; }
+.dot { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 600 13px var(--mono); background: var(--bg2); border: 1px solid rgba(255, 255, 255, 0.16); position: relative; z-index: 1; }
+.step .box { border: 1px solid var(--line); border-radius: var(--r); background: rgba(255, 255, 255, 0.025); display: grid; grid-template-columns: 1fr 220px; overflow: hidden; }
+.step .box .tx { padding: 22px 26px; }
+.step .when { font: 12px var(--mono); color: var(--ink3); letter-spacing: 0.04em; text-transform: uppercase; }
+.step h3 { margin: 6px 0 8px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; }
+.step p { margin: 0; color: var(--ink2); font-size: 16px; }
+.step .take { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 12px/1 var(--mono); padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink2); background: rgba(255, 255, 255, 0.03); }
+.chip.ok { color: #7ef7c9; border-color: rgba(92, 240, 194, 0.3); background: rgba(92, 240, 194, 0.06); }
+.chip.no { color: #ffb4a8; border-color: rgba(255, 120, 100, 0.3); background: rgba(255, 120, 100, 0.06); }
+.step .box img { width: 100%; height: 100%; object-fit: cover; min-height: 170px; border-left: 1px solid var(--line); }
+@media (max-width: 760px) {
+  .tl::before { left: 15px; }
+  .step { grid-template-columns: 32px 1fr; gap: 14px; }
+  .dot { width: 32px; height: 32px; font-size: 11px; }
+  .step .box { grid-template-columns: 1fr; }
+  .step .box img { border-left: 0; border-top: 1px solid var(--line); max-height: 260px; }
+}
+
+/* ── Cita ────────────────────────────────────────────────────────────── */
+.quote { margin-top: 110px; padding: clamp(40px, 7vw, 90px); border-radius: 32px; border: 1px solid var(--line); background: radial-gradient(ellipse at 20% 0%, rgba(167, 139, 250, 0.18), transparent 60%), radial-gradient(ellipse at 100% 100%, rgba(92, 240, 194, 0.12), transparent 60%), var(--bg2); }
+.quote blockquote { margin: 0; font-size: clamp(26px, 3.8vw, 48px); line-height: 1.15; letter-spacing: -0.035em; font-weight: 700; }
+.quote blockquote em { font-style: normal; color: var(--mint); }
+.quote cite { display: block; margin-top: 24px; font: 14px var(--mono); color: var(--ink3); font-style: normal; }
+
+/* ── Principios ──────────────────────────────────────────────────────── */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 40px; }
+.filters button {
+  font: 500 14px/1 var(--sans); padding: 11px 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: var(--ink2);
+  display: inline-flex; align-items: center; gap: 8px; transition: all .2s;
+}
+.filters button i { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--ink3)); }
+.filters button:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.2); }
+.filters button[aria-pressed="true"] { background: var(--ink); color: #07080c; border-color: transparent; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin-top: 26px; }
+.pc { border: 1px solid var(--line); border-radius: 18px; padding: 22px; background: rgba(255, 255, 255, 0.025); display: flex; flex-direction: column; gap: 10px; transition: border-color .25s, transform .25s, opacity .25s; }
+.pc:hover { border-color: color-mix(in srgb, var(--c) 45%, transparent); transform: translateY(-3px); }
+.pc[hidden] { display: none; }
+.pc .tag { font: 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); display: flex; align-items: center; gap: 8px; }
+.pc .tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.pc h3 { margin: 0; font-size: 19px; letter-spacing: -0.02em; line-height: 1.25; }
+.pc h3 small { display: block; font: 12px var(--mono); color: var(--ink3); letter-spacing: 0; margin-top: 4px; font-weight: 400; }
+.pc p { margin: 0; color: var(--ink2); font-size: 15px; line-height: 1.55; }
+.pc .in { border-top: 1px dashed var(--line); padding-top: 10px; margin-top: auto; }
+.pc .in b { color: var(--ink); font-weight: 600; }
+.st { align-self: flex-start; font: 11px/1 var(--mono); padding: 5px 9px; border-radius: 999px; }
+.st.ok { color: #7ef7c9; background: rgba(92, 240, 194, 0.08); border: 1px solid rgba(92, 240, 194, 0.25); }
+.st.mid { color: #ffd38a; background: rgba(245, 165, 36, 0.08); border: 1px solid rgba(245, 165, 36, 0.25); }
+.st.tool { color: #c7b8ff; background: rgba(167, 139, 250, 0.08); border: 1px solid rgba(167, 139, 250, 0.25); }
+.bio { --c: var(--green); } .dev { --c: var(--pink); } .chem { --c: var(--amber); } .math { --c: var(--blue); } .comp { --c: var(--violet); }
+
+/* ── Galería ─────────────────────────────────────────────────────────── */
+.gal { columns: 4 240px; column-gap: 14px; margin-top: 50px; }
+.gal figure { margin: 0 0 14px; break-inside: avoid; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); position: relative; background: var(--bg2); cursor: zoom-in; }
+.gal img { width: 100%; transition: transform .5s; }
+.gal figure:hover img { transform: scale(1.04); }
+.gal figcaption { position: absolute; inset: auto 0 0 0; padding: 30px 14px 12px; font-size: 13px; line-height: 1.35; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); opacity: 0; transition: opacity .3s; }
+.gal figure:hover figcaption, .gal figure:focus-visible figcaption { opacity: 1; }
+@media (hover: none) { .gal figcaption { opacity: 1; } }
+.lb { position: fixed; inset: 0; z-index: 100; background: rgba(3, 4, 7, 0.92); display: none; place-items: center; padding: 30px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.lb.on { display: grid; }
+.lb img { max-height: 82vh; border-radius: 14px; border: 1px solid var(--line); }
+.lb p { color: var(--ink2); text-align: center; margin: 14px auto 0; max-width: 700px; }
+
+/* ── Cierre y firma ──────────────────────────────────────────────────── */
+.end { margin-top: 140px; text-align: center; padding: 100px 20px 60px; border-top: 1px solid var(--line); position: relative; overflow: hidden; }
+.end::before { content: ""; position: absolute; left: 50%; top: -200px; width: 800px; height: 400px; transform: translateX(-50%); background: radial-gradient(ellipse, rgba(92, 240, 194, 0.18), transparent 70%); pointer-events: none; }
+.end h2 { margin: 0 auto 26px; }
+.sig { margin: 90px auto 0; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.sig .by { font: 12px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink3); }
+.sig svg { width: min(420px, 86vw); height: auto; overflow: visible; }
+.sig svg text { font-family: "Snell Roundhand", "Apple Chancery", "Segoe Script", "Brush Script MT", cursive; font-size: 72px; fill: none; stroke: url(#sg); stroke-width: 1.4; stroke-dasharray: 900; stroke-dashoffset: 900; }
+.sig.on svg text { animation: write 3.2s ease forwards; }
+@keyframes write { 70% { fill: transparent; } to { stroke-dashoffset: 0; fill: url(#sg); } }
+.sig .saber { width: 160px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, #ff3b3b, #ffd0d0, #ff3b3b, transparent); box-shadow: 0 0 18px #ff3b3b, 0 0 40px rgba(255, 59, 59, 0.6); margin-top: 6px; }
+.foot { margin-top: 50px; font-size: 14px; color: var(--ink3); display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.foot a { color: var(--ink2); text-decoration: none; border-bottom: 1px solid var(--line); }
+.foot a:hover { color: var(--ink); }
+
+/* ── Aparición al hacer scroll ───────────────────────────────────────── */
+.rv { opacity: 0; transform: translateY(26px); transition: opacity .8s cubic-bezier(.2, .7, .2, 1), transform .8s cubic-bezier(.2, .7, .2, 1); }
+.rv.on { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rv { opacity: 1; transform: none; transition: none; }
+  .kicker b { animation: none; }
+  .sig svg text { stroke-dashoffset: 0; fill: url(#sg); animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Secciones">
+  <a class="logo" href="#top"><i></i>FSim</a>
+  <a class="l" href="#que-es">Qué es</a>
+  <a class="l" href="#historia">Cómo creció</a>
+  <a class="l" href="#principios">Principios</a>
+  <a class="l" href="#galeria">Galería</a>
+  <a class="btn go" href="../">Abrir simulador</a>
+</nav>
+
+<!-- ── Hero ──────────────────────────────────────────────────────────── -->
+<header class="hero" id="top">
+  <canvas id="petri" aria-hidden="true"></canvas>
+  <div class="in">
+    <span class="kicker"><b></b>Corre en tu navegador · WebGPU</span>
+    <h1>Vida que se<br><span class="grad">inventa sola.</span></h1>
+    <p class="lead">Un millón de células, cada una con su propio cerebrito, peleando por comida. Algunas aprenden a <strong>juntarse</strong>, a <strong>repartirse el laburo</strong> y a armar <strong>organismos con tejidos</strong>. Nadie les dijo cómo: es pura selección natural.</p>
+    <div class="ctas">
+      <a class="btn go" href="../">Entrar al caldo →</a>
+      <a class="btn" href="#historia">Ver cómo llegamos acá</a>
+    </div>
+  </div>
+  <span class="scrollhint" aria-hidden="true">↓ SCROLL</span>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="stats rv">
+      <div class="stat"><div class="n">1.000.000</div><div class="t">células simuladas a la vez, cada una con física, metabolismo y red neuronal</div></div>
+      <div class="stat"><div class="n grad">24→24→14</div><div class="t">neuronas por genoma: lo que ve, lo que piensa y lo que hace cada célula</div></div>
+      <div class="stat"><div class="n">0</div><div class="t">líneas de código que digan «armá un organismo»</div></div>
+      <div class="stat"><div class="n">20</div><div class="t">etapas en dos días, de un punto que come a tejidos ordenados</div></div>
+    </div>
+
+    <!-- ── Qué es ───────────────────────────────────────────────────── -->
+    <section class="s" id="que-es">
+      <div class="eyebrow rv">Qué es esto</div>
+      <h2 class="rv">Un acuario de <span class="grad">evolución</span> en vivo.</h2>
+      <p class="sub rv">FSim es un caldo primordial digital. Tirás unas cuantas especies al azar y mirás qué pasa. Las que comen mejor se dividen más; las hijas heredan el cerebro de la madre, a veces con un error. Repetí eso unos miles de veces y aparece de todo: colonias, depredadores, patrones de Turing, organismos con núcleo y membrana.</p>
+
+      <div class="bento">
+        <article class="card c4 img glow rv" style="--c: var(--violet)">
+          <div class="tx">
+            <div class="ic">🧠</div>
+            <h3>Cada genoma es un cerebro</h3>
+            <p>Una red neuronal que siente comida, vecinas, señales químicas y su propio daño, y decide si avanzar, pegarse, morder, compartir energía o dividirse. Nadie la entrena: la que sobrevive, se copia.</p>
+            <div class="net"><b>entra</b> energía · nutrientes · parientes · señales · memoria<br><b>sale</b> moverse · pegarse · atacar · compartir · dividirse · soma o germen</div>
+          </div>
+          <img src="../docs/bitacora/04-zoom-discos.jpg" alt="Células vistas de cerca como discos con borde" loading="lazy">
+        </article>
+        <article class="card c2 glow rv" style="--c: var(--mint)">
+          <div class="ic">⚡</div>
+          <h3>Todo en la placa de video</h3>
+          <p>Física, metabolismo, cerebros y dibujo corren en la GPU con WebGPU. Un tick de medio millón de células tarda ~10 ms.</p>
+        </article>
+        <article class="card c2 glow rv" style="--c: var(--amber)">
+          <div class="ic">🧬</div>
+          <h3>Selección natural, sin trampa</h3>
+          <p>No hay reglas que dibujen formas. Ponemos ingredientes (adhesión, señales, depredadores, línea germinal) y la evolución decide si le sirven.</p>
+        </article>
+        <article class="card c2 glow rv" style="--c: var(--pink)">
+          <div class="ic">🔬</div>
+          <h3>Un laboratorio adentro</h3>
+          <p>Cada idea se probó con barridos en varias semillas y métricas medidas en la GPU. Lo que no funcionó también quedó anotado.</p>
+        </article>
+        <article class="card c2 glow rv" style="--c: var(--blue)">
+          <div class="ic">🎯</div>
+          <h3>Agarrá un organismo</h3>
+          <p>Un clic y lo seguís: cuántas células tiene, de qué tipos y qué hace cada uno. O tocá «Ir a un organismo» y te lleva a uno.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ── Historia ─────────────────────────────────────────────────── -->
+    <section class="s" id="historia">
+      <div class="eyebrow rv">Cómo evolucionó la simulación</div>
+      <h2 class="rv">De un puntito que come<br>a <span class="grad">organismos con tejidos</span>.</h2>
+      <p class="sub rv">Dos días, muchas pruebas y bastantes errores. Así fue creciendo, etapa por etapa (la versión larga, con todos los números, está en la <a href="https://github.com/darthfafo/FSim/blob/main/BITACORA.md">bitácora</a>).</p>
+
+      <div class="tl">
+        <div class="step rv"><div class="dot">01</div><div class="box"><div class="tx">
+          <div class="when">29 nov · 23:38</div>
+          <h3>El primer caldo, en CPU</h3>
+          <p>Unos miles de puntos en un canvas: comen de un campo de nutrientes que se regenera, crecen, se dividen con mutaciones y mueren. Ya se ven colonias que avanzan en oleadas.</p>
+          <div class="take"><span class="chip">7 genes</span><span class="chip">estaciones</span><span class="chip">manchas fértiles</span></div>
+        </div><img src="../docs/bitacora/01-cpu-prototipo.jpg" alt="Prototipo en CPU: colonias por linaje" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">02</div><div class="box"><div class="tx">
+          <div class="when">30 nov · madrugada</div>
+          <h3>Salto a la GPU y cerebros neuronales</h3>
+          <p>Hasta un millón de células. Cada genoma pasa a ser una red neuronal; aparecen la memoria, las señales químicas y la adhesión. Salen laberintos, franjas tipo Turing y ciclos depredador–presa.</p>
+          <div class="take"><span class="chip ok">reacción–difusión</span><span class="chip ok">Lotka–Volterra</span><span class="chip">WebGPU</span></div>
+        </div><img src="../docs/bitacora/03-webgpu-laberinto.jpg" alt="Laberinto reticulado de células" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">03</div><div class="box"><div class="tx">
+          <div class="when">30 nov · madrugada</div>
+          <h3>Más rápido y con datos</h3>
+          <p>Red desenrollada, rejilla espacial por suma prefija y reordenación en memoria: el tick baja de 15,7 a 12,1 ms y el dibujo de 13,6 a 3 ms. Se suman gráficas de población, linajes (Muller) y rasgos.</p>
+          <div class="take"><span class="chip">−23 % por tick</span><span class="chip">Muller</span><span class="chip">espacio de fases</span></div>
+        </div><img src="../docs/bitacora/05-panel-datos.jpg" alt="Panel de datos con gráficas de población y linajes" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">04</div><div class="box"><div class="tx">
+          <div class="when">30 nov · mañana</div>
+          <h3>Buscando membrana y núcleo</h3>
+          <p>50 combinaciones de parámetros y nada: pegarse era gratis, así que todas lo hacían igual. El truco vino de otro lado: colorear por <em>estado interno</em> y darles una señal de quórum. Aparecen zonas concéntricas, como un embrión.</p>
+          <div class="take"><span class="chip no">parámetros solos</span><span class="chip ok">información posicional</span></div>
+        </div><img src="../docs/bitacora/11-zonacion-radial.jpg" alt="Zonación radial: centro, anillo y exterior" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">05</div><div class="box"><div class="tx">
+          <div class="when">30 nov · mañana</div>
+          <h3>Organismos que se reproducen como unidad</h3>
+          <p>Cada célula sabe a qué cuerpo pertenece. Solo se pega y comparte con los suyos; para fundar otro, suelta un propágulo. Con un cuello de botella cada organismo es un clon, y cooperar empieza a pagar.</p>
+          <div class="take"><span class="chip ok">45–70 % en organismos</span><span class="chip ok">regla de Hamilton</span></div>
+        </div><img src="../docs/bitacora/12-multicelulares.jpg" alt="Organismos multicelulares: racimos y rosetas" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">06</div><div class="box"><div class="tx">
+          <div class="when">30 nov · mediodía</div>
+          <h3>Que el tamaño importe</h3>
+          <p>Como el alga <em>Chlorella</em> en el laboratorio: un depredador que solo traga presas chicas empuja a juntarse. Con boca y refugio de tamaño, la multicelularidad trepa al 70–95 %.</p>
+          <div class="take"><span class="chip ok">Boraas 1998</span><span class="chip">componentes conexas en GPU</span></div>
+        </div><img src="../docs/bitacora/13-boca-refugio.jpg" alt="Una comunidad de organismos con refugio de tamaño" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">07</div><div class="box"><div class="tx">
+          <div class="when">30 nov · mediodía</div>
+          <h3>La línea germinal</h3>
+          <p>La madre decide si la hija es <em>soma</em> (no se reproduce, aguanta más) o <em>germen</em>. El soma egoísta desapareció; el que cede su excedente al cuerpo, se quedó. Primer núcleo de germen rodeado de soma.</p>
+          <div class="take"><span class="chip no">soma egoísta</span><span class="chip ok">soma que comparte</span><span class="chip ok">Weismann</span></div>
+        </div><img src="../docs/bitacora/14-germen-soma.jpg" alt="Núcleo de germen rodeado de soma" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">08</div><div class="box"><div class="tx">
+          <div class="when">30 nov · tarde</div>
+          <h3>Online y núcleos más visibles</h3>
+          <p>Sube a GitHub Pages. El germen se pega más al germen (Steinberg) y se mete al centro; un borde separa organismos. Tres veces más organismos con núcleo y membrana.</p>
+          <div class="take"><span class="chip ok">adhesión diferencial</span><span class="chip">×3 núcleos</span></div>
+        </div><img src="../docs/bitacora/18-complementario.jpg" alt="Núcleo rosado con anillo turquesa" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">09</div><div class="box"><div class="tx">
+          <div class="when">30 nov · noche</div>
+          <h3>Oficios: coraza, absorbente, motora</h3>
+          <p>El soma se especializa, y después sus funciones se vuelven genes: la evolución inventa sus propios especialistas. Con un ciclo de vida a lo <em>Volvox</em>, los organismos con varios tipos pasan de cientos a más de mil.</p>
+          <div class="take"><span class="chip ok">funciones abiertas</span><span class="chip ok">ciclo de vida</span><span class="chip no">cada tipo en su sitio (todavía)</span></div>
+        </div><img src="../docs/bitacora/19-tipos-celulares.jpg" alt="Tipos celulares en colores" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">10</div><div class="box"><div class="tx">
+          <div class="when">30 nov · noche</div>
+          <h3>Organismos más grandes y firmes</h3>
+          <p>Se partían y se los comían. Fragmentación (los trozos sueltos pasan a ser organismos nuevos) y más rigidez adentro del cuerpo: el doble de tamaño y sin pilas de células.</p>
+          <div class="take"><span class="chip ok">mediana 20–27 células</span><span class="chip ok">sin apilar</span></div>
+        </div><img src="../docs/bitacora/22-tejido-sin-apilar.jpg" alt="Tejido de germen y soma sin apilar" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">11</div><div class="box"><div class="tx">
+          <div class="when">30 nov · noche</div>
+          <h3>Verlos y agarrarlos</h3>
+          <p>«No se ve nada», dijo alguien con razón. Ahora arranca en organismos complejos, de cerca cada célula es un disco opaco con membrana y núcleo, y un clic selecciona el organismo entero.</p>
+          <div class="take"><span class="chip">selección en GPU</span><span class="chip">seguimiento</span></div>
+        </div><img src="../docs/bitacora/23-organismo-seleccionado.jpg" alt="Un organismo seleccionado con su tarjeta" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">12</div><div class="box"><div class="tx">
+          <div class="when">30 nov · noche</div>
+          <h3>Cada tipo en su sitio</h3>
+          <p>El tejido estaba trabado. Con contactos blandos entre tipos distintos y más pegote entre iguales, el germen queda adentro y el soma afuera en todas las semillas.</p>
+          <div class="take"><span class="chip ok">soma afuera: 3 de 3</span><span class="chip no">entrada de profundidad</span></div>
+        </div><img src="../docs/bitacora/25-germen-dentro-soma-fuera.jpg" alt="Germen ámbar adentro y soma azul y magenta afuera" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">13</div><div class="box"><div class="tx">
+          <div class="when">30 nov · noche</div>
+          <h3>Tejidos: intercambio de vecinas y nichos</h3>
+          <p>Vecinas de distinto tipo cambian de lugar si así quedan con los suyos (modelo de Potts). Y el soma puede dividirse un par de veces, pero solo en su sitio, como las células madre. Aparecen franjas de un mismo tipo: organelas.</p>
+          <div class="take"><span class="chip ok">organelas en 4 de 4</span><span class="chip ok">16–75 % de soma</span><span class="chip no">temperatura</span></div>
+        </div><img src="../docs/bitacora/27-tejidos-en-su-sitio.jpg" alt="Organismo de 508 células con franjas de distintos tipos de soma" loading="lazy"></div></div>
+      </div>
+    </section>
+
+    <div class="quote rv">
+      <blockquote>«Casi siempre que algo no aparecía, no faltaba un parámetro: <em>faltaba una razón para que la evolución lo eligiera.</em>»</blockquote>
+      <cite>— La lección que más se repitió en la bitácora</cite>
+    </div>
+
+    <!-- ── Principios ───────────────────────────────────────────────── -->
+    <section class="s" id="principios">
+      <div class="eyebrow rv">La ciencia adentro</div>
+      <h2 class="rv">Los principios que le <span class="grad">metimos</span>.</h2>
+      <p class="sub rv">Biología, química, matemática, física y bastante computación. Cada idea entró como ingrediente opcional y se midió. Algunas funcionaron, otras a medias, y todas enseñaron algo.</p>
+
+      <div class="filters rv" role="group" aria-label="Filtrar principios">
+        <button aria-pressed="true" data-f="all">Todos</button>
+        <button aria-pressed="false" data-f="bio" style="--c: var(--green)"><i></i>Evolución</button>
+        <button aria-pressed="false" data-f="dev" style="--c: var(--pink)"><i></i>Desarrollo</button>
+        <button aria-pressed="false" data-f="chem" style="--c: var(--amber)"><i></i>Química y ecología</button>
+        <button aria-pressed="false" data-f="math" style="--c: var(--blue)"><i></i>Matemática y física</button>
+        <button aria-pressed="false" data-f="comp" style="--c: var(--violet)"><i></i>Computación</button>
+      </div>
+
+      <div class="pgrid" id="pgrid">
+        <!-- Evolución -->
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Selección natural con mutación<small>Darwin, Wallace</small></h3><p>Lo que se reproduce más deja más copias; las copias a veces vienen con errores.</p><p class="in"><b>En FSim:</b> la hija hereda la red de la madre y, con un 2 % de chance, una versión mutada. Es el motor de todo lo demás.</p><span class="st ok">la base</span></article>
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Regla de Hamilton<small>r · B &gt; C</small></h3><p>Ayudar a otro compensa si el parentesco (r) por el beneficio supera el costo.</p><p class="in"><b>En FSim:</b> organismos clonales gracias a un cuello de botella: compartir energía y defenderse en grupo se sostienen.</p><span class="st ok">funcionó</span></article>
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Grandes transiciones<small>Maynard Smith y Szathmáry</small></h3><p>Unidades que se reproducían solas pasan a reproducirse como parte de un todo.</p><p class="in"><b>En FSim:</b> el arco entero de la simulación: de células sueltas a organismos que se reproducen con propágulos.</p><span class="st ok">funcionó</span></article>
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Depredación por tamaño<small>Boraas y otros, 1998</small></h3><p>Un depredador que solo puede tragar presas chicas empuja a las presas a juntarse.</p><p class="in"><b>En FSim:</b> una «boca» que solo muerde de lleno organismos hasta el doble de su tamaño. La multicelularidad pasa del ~50 % al 70–95 %.</p><span class="st ok">funcionó</span></article>
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Convexidad de Michod</h3><p>Especializarse conviene si el especialista mejora mucho al grupo, aunque él no se reproduzca.</p><p class="in"><b>En FSim:</b> el soma solo persistió cuando cedía su excedente y dejaba de crecer. Las funciones rinden con curva convexa (w<sup>1,5</sup>).</p><span class="st ok">funcionó</span></article>
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Línea germinal<small>Weismann, Buss</small></h3><p>Solo el germen pasa a la descendencia; el cuerpo es descartable.</p><p class="in"><b>En FSim:</b> la madre elige soma o germen; quien funda un organismo es siempre germen, y el soma nunca transmite mutaciones.</p><span class="st ok">funcionó</span></article>
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Ciclo de vida de <em>Volvox</em></h3><p>El organismo crece hasta su tamaño adulto y recién ahí larga hijos (gonidios).</p><p class="in"><b>En FSim:</b> tamaño adulto heredable; desde ahí cada hija del germen sale como propágulo. El soma sube al 35–58 %.</p><span class="st ok">funcionó</span></article>
+        <article class="pc bio" data-k="bio"><span class="tag">Evolución</span><h3>Tamaño y complejidad<small>Bell y Mooers</small></h3><p>Organismos más grandes tienden a tener más tipos celulares.</p><p class="in"><b>En FSim:</b> aparece (22–26 % de soma en organismos de más de 512 células) pero se desvanece.</p><span class="st mid">pasajero</span></article>
+
+        <!-- Desarrollo -->
+        <article class="pc dev" data-k="dev"><span class="tag">Desarrollo</span><h3>Adhesión diferencial<small>Steinberg</small></h3><p>Las células más pegajosas terminan adentro; los tipos distintos se separan como agua y aceite.</p><p class="in"><b>En FSim:</b> germen más pegajoso al centro (×3 núcleos). Con contactos blandos entre tipos, soma afuera en todas las semillas.</p><span class="st ok">funcionó</span></article>
+        <article class="pc dev" data-k="dev"><span class="tag">Desarrollo</span><h3>Clasificación activa<small><em>Dictyostelium</em></small></h3><p>Cada tipo celular migra hacia el lugar que le toca.</p><p class="in"><b>En FSim:</b> cada célula estima cuán al borde está y busca la profundidad de su función: germen al centro, coraza al borde.</p><span class="st ok">con tejido cohesivo</span></article>
+        <article class="pc dev" data-k="dev"><span class="tag">Desarrollo</span><h3>Información posicional<small>Wolpert</small></h3><p>Un gradiente químico le dice a cada célula dónde está, y eso define en qué se convierte.</p><p class="in"><b>En FSim:</b> la señal de quórum marca centro y borde; la red la lee y aparecen zonas concéntricas.</p><span class="st ok">funcionó</span></article>
+        <article class="pc dev" data-k="dev"><span class="tag">Desarrollo</span><h3>Atractores de redes<small>Kauffman</small></h3><p>Cada tipo celular es un estado estable de la misma red genética.</p><p class="in"><b>En FSim:</b> la memoria recurrente lo permite: mismo genoma, distinto papel según dónde esté. El color «Estado» lo muestra.</p><span class="st ok">visible</span></article>
+        <article class="pc dev" data-k="dev"><span class="tag">Desarrollo</span><h3>Nicho de células madre</h3><p>Las células madre se dividen solo dentro de su nicho, y así cada tejido crece en su lugar.</p><p class="in"><b>En FSim:</b> el soma puede dividirse hasta 4 veces, pero solo si está a su profundidad. Organelas en todas las semillas.</p><span class="st ok">funcionó</span></article>
+        <article class="pc dev" data-k="dev"><span class="tag">Desarrollo</span><h3>Reordenamiento de tejidos<small>transiciones T1</small></h3><p>En un tejido real las células intercambian vecinas para reacomodarse.</p><p class="in"><b>En FSim:</b> vecinas de distinto tipo cambian de lugar si ganan contactos con los suyos. Grupos del mismo tipo: de 0,17 a ~0,3.</p><span class="st mid">a medias</span></article>
+
+        <!-- Química y ecología -->
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Reacción–difusión<small>Turing, 1952</small></h3><p>Dos sustancias que se esparcen a distinta velocidad pueden formar manchas y rayas solas.</p><p class="in"><b>En FSim:</b> dos señales: A difunde poco y se degrada rápido; B llega lejos. Salen laberintos y franjas.</p><span class="st ok">funcionó</span></article>
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3><em>Quorum sensing</em></h3><p>Las bacterias miden cuántas son por la concentración de una molécula que todas liberan.</p><p class="in"><b>En FSim:</b> cada célula suelta un poco de B: en una colonia hay más en el centro que en el borde.</p><span class="st ok">funcionó</span></article>
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Desechos tóxicos</h3><p>Lo que una colonia excreta puede intoxicarla si se acumula.</p><p class="in"><b>En FSim:</b> B puede ser algo tóxica: el centro de las colonias densas cuesta más, y eso diferencia centro de borde.</p><span class="st mid">opcional</span></article>
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Campo de nutrientes</h3><p>El alimento se difunde, se agota y rebrota hacia una capacidad local.</p><p class="in"><b>En FSim:</b> regeneración logística, manchas fértiles que se desplazan (suma de ondas) y estaciones.</p><span class="st ok">la base</span></article>
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Conservación y reciclaje</h3><p>La materia no desaparece: al morir, vuelve al medio.</p><p class="in"><b>En FSim:</b> parte de la masa y la energía de cada muerta vuelve al campo de nutrientes; la presa mordida alimenta al depredador.</p><span class="st ok">la base</span></article>
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Presupuesto energético</h3><p>Vivir cuesta: mantener el cuerpo, moverse, fabricar y pegarse.</p><p class="in"><b>En FSim:</b> gasto basal proporcional a la masa, movimiento proporcional a v², y la adhesión cuesta: si no, todas se pegan igual.</p><span class="st ok">clave</span></article>
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Ciclos depredador–presa<small>Lotka–Volterra</small></h3><p>Más presas → más depredadores → menos presas → menos depredadores…</p><p class="in"><b>En FSim:</b> ciclos de auge y caída visibles en el gráfico de espacio de fases.</p><span class="st ok">emergió solo</span></article>
+
+        <!-- Matemática y física -->
+        <article class="pc math" data-k="math"><span class="tag">Matemática y física</span><h3>Modelo de Potts<small>Graner y Glazier</small></h3><p>Un tejido se ordena minimizando una «energía» de contactos entre tipos.</p><p class="in"><b>En FSim:</b> intercambios de lugar que aumentan los contactos con el propio tipo, pesados con 1 + gen de cohesión.</p><span class="st mid">a medias</span></article>
+        <article class="pc math" data-k="math"><span class="tag">Matemática y física</span><h3>Dinámica de partículas blandas</h3><p>Repulsión al solaparse, atracción por adhesión, rigidez y uniones que igualan velocidades.</p><p class="in"><b>En FSim:</b> sin uniones los cuerpos se desgarraban; con más rigidez adentro del cuerpo dejaron de apilarse.</p><span class="st ok">clave</span></article>
+        <article class="pc math" data-k="math"><span class="tag">Matemática y física</span><h3>Componentes conexas</h3><p>¿Qué células están unidas entre sí? Un problema de grafos.</p><p class="in"><b>En FSim:</b> enganche y salto de punteros en la GPU, repartido en 5 ticks. Mide el tamaño real y parte los organismos rotos.</p><span class="st tool">herramienta</span></article>
+        <article class="pc math" data-k="math"><span class="tag">Matemática y física</span><h3>Rendimiento convexo</h3><p>Si especializarse rinde más que repartirse, la evolución favorece especialistas.</p><p class="in"><b>En FSim:</b> cada función rinde w<sup>1,5</sup> del esfuerzo que le dedica el tipo: los genes deciden el reparto.</p><span class="st ok">funcionó</span></article>
+        <article class="pc math" data-k="math"><span class="tag">Matemática y física</span><h3>Un mundo toroidal</h3><p>Lo que sale por un borde entra por el opuesto: no hay esquinas privilegiadas.</p><p class="in"><b>En FSim:</b> todo el mundo es un toro, y por eso la vista cubre la pantalla sin franjas.</p><span class="st tool">herramienta</span></article>
+
+        <!-- Computación -->
+        <article class="pc comp" data-k="comp"><span class="tag">Computación</span><h3>Redes neuronales sin entrenar</h3><p>Una red de 24 → 24 → 14 con tanh y dos neuronas de memoria. Nadie la entrena: evoluciona.</p><p class="in"><b>En FSim:</b> pesos de 16 bits, desenrollada y leída en bloques; los clones comparten genoma en un banco de la GPU.</p><span class="st tool">herramienta</span></article>
+        <article class="pc comp" data-k="comp"><span class="tag">Computación</span><h3>Rejilla espacial por suma prefija</h3><p>Contar por casilla, sumar acumulado y colocar: cada célula encuentra a sus vecinas sin buscar en todo el mundo.</p><p class="in"><b>En FSim:</b> sin desbordes de casillas, y cada 64 ticks las vecinas en el espacio pasan a ser vecinas en memoria.</p><span class="st tool">herramienta</span></article>
+        <article class="pc comp" data-k="comp"><span class="tag">Computación</span><h3>Métricas en la GPU</h3><p>Para saber si algo funcionó hay que medirlo, no mirarlo de reojo.</p><p class="in"><b>En FSim:</b> un laboratorio corre barridos en varias semillas y mide orden por tipo, organelas, tamaños y capas.</p><span class="st tool">herramienta</span></article>
+      </div>
+    </section>
+
+    <!-- ── Galería ──────────────────────────────────────────────────── -->
+    <section class="s" id="galeria">
+      <div class="eyebrow rv">Galería</div>
+      <h2 class="rv">Postales del <span class="grad">caldo</span>.</h2>
+      <p class="sub rv">Capturas reales de la simulación en distintas etapas. Tocá cualquiera para verla grande.</p>
+      <div class="gal" id="gal">
+        <figure tabindex="0"><img src="../docs/bitacora/27-tejidos-en-su-sitio.jpg" alt="" loading="lazy"><figcaption>Un organismo de 508 células con franjas de distintos tipos de soma</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/02-webgpu-patrones.jpg" alt="" loading="lazy"><figcaption>Cuerpos, retículas y un cuerpo con borde en WebGPU</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/10-organismos-turing.jpg" alt="" loading="lazy"><figcaption>Laberintos tipo Turing y cuerpos</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/25-germen-dentro-soma-fuera.jpg" alt="" loading="lazy"><figcaption>Germen adentro, soma azul y magenta afuera</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/15-varios-nucleos.jpg" alt="" loading="lazy"><figcaption>Varios organismos con núcleo</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/21-anillo-de-soma.jpg" alt="" loading="lazy"><figcaption>Anillos de soma como membranas</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/08-quorum-zonas.jpg" alt="" loading="lazy"><figcaption>Quórum: zonas dentro de las colonias</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/26-soma-que-se-divide.jpg" alt="" loading="lazy"><figcaption>Un organismo polarizado: soma motor de un lado, germen del otro</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/24-discos-opacos.jpg" alt="" loading="lazy"><figcaption>De cerca: discos con membrana y núcleo</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/07-colonias-redondas.jpg" alt="" loading="lazy"><figcaption>Colonias redondas tempranas</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/05-panel-datos.jpg" alt="" loading="lazy"><figcaption>El panel de datos</figcaption></figure>
+        <figure tabindex="0"><img src="../docs/bitacora/20-celular.jpg" alt="" loading="lazy"><figcaption>También anda en el celular</figcaption></figure>
+      </div>
+    </section>
+  </div>
+
+  <!-- ── Cierre ───────────────────────────────────────────────────────── -->
+  <section class="end">
+    <div class="wrap">
+      <div class="eyebrow rv" style="justify-content:center">Tu turno</div>
+      <h2 class="rv">Tirá unas especies<br>y <span class="grad">mirá qué inventan</span>.</h2>
+      <div class="ctas rv">
+        <a class="btn go" href="../">Abrir el simulador →</a>
+        <a class="btn" href="https://github.com/darthfafo/FSim/blob/main/BITACORA.md">Leer la bitácora completa</a>
+        <a class="btn" href="https://github.com/darthfafo/FSim">Código en GitHub</a>
+      </div>
+      <div class="sig" id="sig">
+        <span class="by">Una creación de</span>
+        <svg viewBox="0 0 440 110" role="img" aria-label="Darth Fafo">
+          <defs><linearGradient id="sg" x1="0" x2="1"><stop offset="0" stop-color="#f5a524"/><stop offset=".45" stop-color="#ff5fb4"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+          <text x="50%" y="78" text-anchor="middle">Darth Fafo</text>
+        </svg>
+        <span class="saber" aria-hidden="true"></span>
+      </div>
+      <div class="foot">
+        <span>FSim · 2026</span>
+        <span>Hecho con WebGPU, mucha paciencia y selección natural</span>
+        <a href="../">Simulador</a>
+        <a href="https://github.com/darthfafo/FSim">GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Imagen ampliada"><div><img alt=""><p></p></div></div>
+
+<script>
+(() => {
+  'use strict';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ── Caldo de fondo: colonias que se mueven, se dividen y mueren ─────────
+  const cv = document.getElementById('petri');
+  const ctx = cv.getContext('2d');
+  const HUES = [38, 330, 262, 160, 210, 95];
+  const sprites = HUES.map(h => {
+    const s = document.createElement('canvas'); s.width = s.height = 64;
+    const g = s.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `hsla(${h},100%,78%,1)`); gr.addColorStop(0.25, `hsla(${h},95%,62%,.75)`);
+    gr.addColorStop(0.6, `hsla(${h},90%,50%,.18)`); gr.addColorStop(1, `hsla(${h},90%,50%,0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return s;
+  });
+  let W = 0, H = 0, dpr = 1, cells = [], colonies = [], mouse = { x: -1e4, y: -1e4 };
+  function resize() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function seed() {
+    const N = Math.round(Math.min(900, Math.max(320, W * H / 1500)));
+    colonies = HUES.map((h, k) => ({ k, x: (k % 2 ? 0.12 : 0.88) * W + (Math.random() - .5) * W * 0.15, y: ((k >> 1) + 0.5) / 3 * H, vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25, r: 50 + Math.random() * 90 }));
+    cells = [];
+    for (let i = 0; i < N; i++) spawn(colonies[i % colonies.length]);
+  }
+  function spawn(c, near) {
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * c.r;
+    const p = near || { x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d };
+    cells.push({ c, x: p.x + (Math.random() - .5) * 4, y: p.y + (Math.random() - .5) * 4, vx: 0, vy: 0, s: 5 + Math.random() * 7, age: 0, ph: Math.random() * 6.3 });
+  }
+  function step(t) {
+    for (const c of colonies) {
+      c.x += c.vx; c.y += c.vy;
+      if (c.x < -80 || c.x > W + 80) c.vx *= -1;
+      if (c.y < -80 || c.y > H + 80) c.vy *= -1;
+      c.r = 60 + 40 * Math.sin(t * 0.0003 + c.k);
+      // Las colonias esquivan el centro, donde está el texto.
+      const ex = (c.x - W / 2) / (W * 0.36), ey = (c.y - H * 0.52) / (H * 0.3), e2 = ex * ex + ey * ey;
+      if (e2 < 1) { const k = 0.06 * (1 - e2) / Math.sqrt(e2 + 1e-3); c.vx += ex * k; c.vy += ey * k; }
+      const sp = Math.hypot(c.vx, c.vy); if (sp > 0.6) { c.vx *= 0.6 / sp; c.vy *= 0.6 / sp; }
+    }
+    for (const p of cells) {
+      const c = p.c, dx = c.x - p.x, dy = c.y - p.y, d = Math.hypot(dx, dy) + 1e-3;
+      const pull = d > c.r ? 0.0035 : -0.0006;
+      p.vx += dx / d * pull * d * 0.05 + Math.sin(t * 0.001 + p.ph) * 0.02;
+      p.vy += dy / d * pull * d * 0.05 + Math.cos(t * 0.0012 + p.ph) * 0.02;
+      const mx = p.x - mouse.x, my = p.y - mouse.y, md = mx * mx + my * my;
+      if (md < 14400) { const k = (14400 - md) / 14400 * 0.6; p.vx += mx / Math.sqrt(md + 1) * k; p.vy += my / Math.sqrt(md + 1) * k; }
+      p.vx *= 0.93; p.vy *= 0.93; p.x += p.vx; p.y += p.vy; p.age++;
+    }
+    // Recambio: algunas se dividen, las más viejas mueren; de vez en cuando una colonia gana a otra.
+    for (let k = 0; k < 3; k++) {
+      const i = Math.random() * cells.length | 0, p = cells[i];
+      spawn(p.c, p);
+      let o = 0; for (let j = 0; j < 12; j++) { const q = Math.random() * cells.length | 0; if (cells[q].age > cells[o].age) o = q; }
+      cells.splice(o, 1);
+    }
+    if (Math.random() < 0.004) {
+      const p = cells[Math.random() * cells.length | 0];
+      for (const q of cells) if (Math.hypot(q.x - p.x, q.y - p.y) < 40 && Math.random() < 0.5) q.c = p.c;
+    }
+  }
+  function draw(t) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(6,7,11,0.35)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of cells) {
+      const s = p.s * (1 + 0.12 * Math.sin(t * 0.003 + p.ph));
+      ctx.drawImage(sprites[p.c.k], p.x - s, p.y - s, s * 2, s * 2);
+    }
+  }
+  let raf = 0, visible = true;
+  function loop(t) { if (visible) { step(t); draw(t); } raf = requestAnimationFrame(loop); }
+  resize(); seed();
+  if (reduce) { for (let i = 0; i < 160; i++) step(i * 16); ctx.fillStyle = '#06070b'; ctx.fillRect(0, 0, W, H); draw(0); }
+  else raf = requestAnimationFrame(loop);
+  addEventListener('resize', () => { resize(); seed(); if (reduce) draw(0); });
+  cv.parentElement.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
+  cv.parentElement.addEventListener('pointerleave', () => { mouse.x = mouse.y = -1e4; });
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(cv);
+
+  // ── Aparición al hacer scroll ───────────────────────────────────────────
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); } }), { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.rv, .sig').forEach(el => io.observe(el));
+
+  // ── Filtro de principios ────────────────────────────────────────────────
+  const btns = document.querySelectorAll('.filters button');
+  btns.forEach(b => b.addEventListener('click', () => {
+    btns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    const f = b.dataset.f;
+    document.querySelectorAll('#pgrid .pc').forEach(c => { c.hidden = f !== 'all' && c.dataset.k !== f; });
+  }));
+
+  // ── Galería ampliada ────────────────────────────────────────────────────
+  const lb = document.getElementById('lb'), lbImg = lb.querySelector('img'), lbTx = lb.querySelector('p');
+  const open = f => { lbImg.src = f.querySelector('img').src; lbImg.alt = f.querySelector('figcaption').textContent; lbTx.textContent = lbImg.alt; lb.classList.add('on'); };
+  document.querySelectorAll('#gal figure').forEach(f => {
+    f.addEventListener('click', () => open(f));
+    f.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(f); } });
+  });
+  lb.addEventListener('click', () => lb.classList.remove('on'));
+  addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
+})();
+</script>
+</body>
+</html>

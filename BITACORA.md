@@ -513,6 +513,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Organismos partidos en trozos con el mismo identificador | Identificadores de 8.766 células con trozos de 250–600 | Fragmentación: los trozos menores pasan a ser organismos nuevos |
 | Con zoom, el tejido era una mancha amarilla | Captura de la versión online | De cerca, discos opacos con membrana en vez de luz sumada |
 | Los botones de la tarjeta del organismo a veces no respondían | Clics perdidos al azar | La tarjeta se rehacía cada 250 ms: ahora sólo cambian sus datos. Y la consulta periódica pisaba los pedidos del usuario: ahora tienen prioridad |
+| En un celular sólo aparecían 7 escenarios | Captura del menú en Android | El navegador no tenía WebGPU y el motor CPU ocultaba los demás sin avisar. Ahora un aviso dice por qué, los escenarios aparecen deshabilitados, se reintenta pedir la GPU sin preferencia de potencia y el mundo se ajusta a lo que admite |
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 

@@ -642,8 +642,34 @@ fn fs(i: VOut) -> @location(0) vec4f {
     // ── Cámara y selección ──
     const canvas = $('brain');
     let drag = null;
-    canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: 0, pan: e.button === 2 || e.shiftKey }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); });
+    // Con el dedo: uno gira, dos pellizcan (zoom) y arrastran (mover).
+    const touches = new Map();
+    let pinch = null;
+    const pinchInfo = () => {
+      const [a, b] = [...touches.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    };
+    const endTouch = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
+    canvas.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size >= 2) { pinch = pinchInfo(); drag = null; return; }
+      }
+      drag = { x: e.clientX, y: e.clientY, moved: 0, pan: e.button === 2 || e.shiftKey };
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ }
+      canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointercancel', e => { endTouch(e); drag = null; canvas.classList.remove('dragging'); });
     canvas.addEventListener('pointermove', e => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && touches.size >= 2) {
+        const now = pinchInfo();
+        if (pinch.d > 10 && now.d > 10) view.cam.dist = Math.max(80, Math.min(4000, view.cam.dist * pinch.d / now.d));
+        const k = view.cam.dist / 900;
+        view.cam.panX += (now.mx - pinch.mx) * k; view.cam.panY -= (now.my - pinch.my) * k;
+        pinch = now;
+        return;
+      }
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
@@ -651,7 +677,10 @@ fn fs(i: VOut) -> @location(0) vec4f {
       else { view.cam.yaw += dx * 0.006; view.cam.pitch = Math.max(-1.5, Math.min(1.5, view.cam.pitch + dy * 0.006)); }
     });
     canvas.addEventListener('pointerup', e => {
+      const wasPinch = touches.size >= 2 || pinch;
+      endTouch(e);
       canvas.classList.remove('dragging');
+      if (wasPinch) { drag = null; return; }
       if (drag && drag.moved < 5) {
         const r = canvas.getBoundingClientRect();
         const i = view.pick(e.clientX - r.left, e.clientY - r.top);
@@ -665,6 +694,14 @@ fn fs(i: VOut) -> @location(0) vec4f {
     const fitDist = () => 1250 * Math.max(1, 1.35 / Math.max(0.3, canvas.clientWidth / Math.max(1, canvas.clientHeight)));
     const home = () => Object.assign(view.cam, { yaw: 0, pitch: 0, dist: fitDist(), panX: 0, panY: 0 });
     canvas.addEventListener('dblclick', home);
+    // Botones de cámara (en el celular no hay rueda ni doble clic fiable).
+    const vc = document.getElementById('viewCtl');
+    if (vc) vc.addEventListener('click', e => {
+      const b = e.target.closest('[data-v]');
+      if (!b) return;
+      if (b.dataset.v === 'home') home();
+      else view.cam.dist = Math.max(80, Math.min(4000, view.cam.dist * (b.dataset.v === 'in' ? 1 / 1.5 : 1.5)));
+    });
     home();
 
     let sel = -1;

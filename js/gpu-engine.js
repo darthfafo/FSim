@@ -1997,14 +1997,17 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
 
   class GpuEngine {
     static async create(canvas, worldSize) {
-      if (!navigator.gpu) throw new Error('Este navegador no tiene WebGPU.');
-      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-      if (!adapter) throw new Error('No se encontró ningún adaptador WebGPU.');
+      if (!navigator.gpu) throw new Error('este navegador no tiene WebGPU');
+      // Algunos celulares no devuelven adaptador si se pide el de alto rendimiento: se prueba sin preferencia.
+      let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
+      if (!adapter) adapter = await navigator.gpu.requestAdapter().catch(() => null);
+      if (!adapter) throw new Error('el navegador tiene WebGPU, pero no encontró una GPU compatible');
       const lim = adapter.limits;
-      const need = NREG * WORLDS[1024].MAX * 16;
-      if (lim.maxStorageBufferBindingSize < need && lim.maxStorageBufferBindingSize < NREG * WORLDS[512].MAX * 16) {
-        throw new Error('La GPU no admite buffers lo bastante grandes.');
-      }
+      // El mundo más grande que entra en los límites de esta GPU (los celulares suelen admitir 512).
+      const fits = sz => NREG * WORLDS[sz].MAX * 16 <= Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize);
+      const maxWorld = [1024, 768, 512].find(fits);
+      if (!maxWorld) throw new Error(`la GPU sólo admite buffers de ${Math.round(lim.maxStorageBufferBindingSize / 1048576)} MB`);
+      if (!WORLDS[worldSize] || worldSize > maxWorld) worldSize = Math.min(worldSize || maxWorld, maxWorld);
       const features = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
       const device = await adapter.requestDevice({
         requiredFeatures: features,
@@ -2015,7 +2018,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         },
       });
       const eng = new GpuEngine(canvas, device, adapter);
-      await eng.configure(worldSize || GPU_DEFAULTS.worldSize);
+      eng.maxWorld = maxWorld;
+      await eng.configure(worldSize || Math.min(GPU_DEFAULTS.worldSize, maxWorld));
       return eng;
     }
 

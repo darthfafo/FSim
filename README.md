@@ -20,7 +20,7 @@ Sírvelo en local (WebGPU necesita `http://`, no `file://`):
 python3 -m http.server 8765
 ```
 
-Después abre http://localhost:8765 en Chrome, Edge o Safari 18+. Si el navegador no tiene WebGPU, se usa automáticamente el motor CPU (modelo simple). `?cpu` en la URL lo fuerza.
+Después abre http://localhost:8765 en Chrome, Edge o Safari 18+. Si el navegador no tiene WebGPU, se usa automáticamente el motor CPU (modelo simple) y un aviso dice por qué. Los escenarios que necesitan WebGPU siguen en la lista, deshabilitados. `?cpu` en la URL lo fuerza. Si la GPU no admite el mundo elegido (pasa en celulares), se usa el más grande que entra y los demás quedan deshabilitados.
 
 ## Dos motores
 
@@ -210,7 +210,13 @@ Página aparte en [conectoma/](conectoma/) ([js/conectoma.js](js/conectoma.js)).
 - **Rueda / pellizco:** zoom. **Arrastrar** (con «Inspeccionar», o botón derecho / Mayús con cualquier herramienta): mover la cámara. **Doble clic** o `0`: vista completa.
 - **Parámetros en vivo:** todos los deslizadores y casillas de Control cambian la simulación en marcha, sin reiniciar. Sólo «Especies fundadoras», la semilla y el tamaño del mundo se aplican al reiniciar; elegir un escenario reinicia con sus valores.
 - **Vista:** con WebGPU el mundo ocupa todo el escenario, sin franjas: como es un toro, con zoom 1 el lado mayor muestra el mundo entero y en el menor se ve una parte.
-- **Celular:** el panel va debajo del mundo, a todo el ancho. Pellizco con dos dedos: zoom; arrastrar con un dedo: mover; tocar una célula: inspeccionarla. En pantallas pequeñas o táctiles el mundo arranca en 512 (más fluido).
+- **Celular:** las mismas funciones que en la computadora. El panel va debajo del mundo, a todo el ancho. En pantallas pequeñas o táctiles el mundo arranca en 512 (más fluido).
+  - **Cámara:** pellizco con dos dedos para el zoom (y moverlos para desplazarse); arrastrar con un dedo para mover; botones **+ − ⤢** junto al mapa (acercar, alejar, vista completa: lo que en la computadora son la rueda y la tecla 0).
+  - **Indicadores:** **ⓘ qué mide** muestra la definición de cada uno; **▴ ocultar** los pliega (se recuerda).
+  - **Organismo:** tocar una célula lo selecciona; la tarjeta baja a la izquierda y **tipos ▾** despliega la composición por tipos.
+  - **Explicaciones:** tocar el nombre de un control muestra su explicación (lo que en la computadora sale al pasar el ratón).
+  - **Gráficas:** tocar una gráfica fija su lectura hasta tocar otra cosa.
+  - Atajos de teclado y su equivalente táctil: espacio = Pausa, `.` = Paso, R = Reiniciar, O = Ir a un organismo, Esc = ✕, F = Seguir, 0 = ⤢.
 - **Mapa** (abajo a la derecha): todo el mundo con el modo de color actual y el rectángulo de lo que se está viendo. Clic o arrastre: centra la cámara ahí. Se oculta con «Mapa» en Vista.
 - **Organismos** (escenarios con modo cuerpos): **clic** en una célula de un organismo lo selecciona entero. El resto del mundo queda en penumbra, la cámara sigue su centro y una tarjeta arriba a la derecha muestra cuántas células tiene, su tamaño adulto y cuántas hay de cada tipo, con el reparto de funciones del soma (% protección · absorción · movimiento). Botones: **Ir a un organismo** (`O`, uno al azar de 12 células o más; los grandes salen más), **Otro**, **El más grande** y **Seguir**. `Esc` o la ✕ lo suelta. Si se parte, sigue al trozo donde quedó la célula; si se deshace, avisa.
 - **Zoom:** de lejos, cada célula es un punto luminoso (mezcla aditiva); de cerca, un disco opaco con membrana oscura y, si cabe, núcleo. Así un tejido apretado se ve como células y no como una mancha.

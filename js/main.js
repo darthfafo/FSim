@@ -116,12 +116,14 @@
         return await window.FSimGPU.GpuEngine.create($('world'), +$('worldSize').value);
       } catch (err) {
         console.warn('[FSim] WebGPU no disponible, uso CPU:', err);
-        state.error = 'WebGPU falló (' + (err.message || err) + '). Uso el motor CPU.';
+        state.gpuReason = String(err.message || err);
+        state.error = 'WebGPU falló (' + state.gpuReason + '). Uso el motor CPU.';
         const c = document.createElement('canvas');
         c.id = 'world';
         $('world').replaceWith(c);
       }
     }
+    if (!state.gpuReason) state.gpuReason = forceCpu ? 'pediste el motor CPU con ?cpu' : 'este navegador no tiene WebGPU';
     return new window.FSimCPU.CpuEngine($('world'));
   }
 
@@ -131,7 +133,21 @@
     document.querySelectorAll('.gpu-only').forEach(el => { el.hidden = !gpu; });
     document.querySelectorAll('.cpu-only').forEach(el => { el.hidden = gpu; });
     $('engineLabel').textContent = engine.label + (state.error ? ' — ' + state.error : '');
-    if (gpu) $('worldSize').value = String(engine.p.worldSize);
+    if (gpu) {
+      $('worldSize').value = String(engine.p.worldSize);
+      // Los mundos que no entran en la memoria de esta GPU quedan deshabilitados (no ocultos).
+      for (const o of $('worldSize').options) {
+        const tooBig = +o.value > (engine.maxWorld || 1024);
+        o.disabled = tooBig;
+        if (tooBig && !o.textContent.includes('no entra')) o.textContent += ' · no entra en esta GPU';
+      }
+    }
+    // Sin WebGPU (motor CPU): un aviso visible con el motivo, para que se sepa qué falta y por qué.
+    const note = $('cpuNotice');
+    if (note) {
+      note.hidden = gpu;
+      if (!gpu) note.querySelector('[data-f="why"]').textContent = state.gpuReason || 'sin WebGPU';
+    }
 
     // Modos de color.
     const box = $('colorMode');
@@ -167,7 +183,12 @@
     // Escenarios.
     const ps = $('preset');
     ps.replaceChildren();
-    for (const p of PRESETS) if (gpu || !p.gpuOnly) ps.add(new Option(p.label, p.id));
+    // Sin WebGPU, los escenarios que la necesitan se ven igual, deshabilitados, en vez de desaparecer.
+    for (const p of PRESETS) {
+      const o = new Option(p.label + (!gpu && p.gpuOnly ? ' · requiere WebGPU' : ''), p.id);
+      o.disabled = !gpu && !!p.gpuOnly;
+      ps.add(o);
+    }
     $('presetHint').textContent = PRESETS[0].desc;
 
     $('speed').min = ui.speed.min; $('speed').max = ui.speed.max; $('speed').value = ui.speed.value;
@@ -663,6 +684,7 @@
     card.dataset.built = '1';
     card.innerHTML = `
       <div class="orghead"><b>Organismo</b> <span class="mono" data-f="id"></span>
+        <button type="button" class="more" data-org="more" aria-expanded="false">tipos ▾</button>
         <button type="button" class="x" data-org="close" title="Soltar la selección (Esc)" aria-label="Soltar la selección">✕</button></div>
       <div data-f="body"></div>
       <div class="btnrow">
@@ -724,6 +746,11 @@
     else if (act === 'follow') setFollow(!$('follow').checked);
     else if (act === 'next') findOrganism('find');
     else if (act === 'biggest') findOrganism('biggest');
+    else if (act === 'more') {
+      const open = $('orgCard').classList.toggle('open');
+      b.setAttribute('aria-expanded', String(open));
+      b.textContent = open ? 'tipos ▴' : 'tipos ▾';
+    }
   });
   $('btnFindOrg').addEventListener('click', () => findOrganism('find'));
 
@@ -873,7 +900,11 @@
     const season = engine.season();
     const seasonLabel = engine.p.seasonAmp === 0 ? 'sin estaciones' : season > 1.15 ? 'verano' : season < 0.85 ? 'invierno' : 'templado';
     const z = engine.view.zoom;
-    const row = (k, items, title) => `<span class="k" title="${title}">${k}</span><span class="v">${items.filter(Boolean).map(t => `<span class="it">${t}</span>`).join(' <i>·</i> ')}</span>`;
+    const hud = $('hud');
+    const btns = `<button type="button" class="hbtn" data-h="explain" aria-pressed="${state.hudMode === 'explain'}">ⓘ qué mide</button><button type="button" class="hbtn" data-h="min">▴ ocultar</button>`;
+    hud.classList.toggle('min', state.hudMode === 'min');
+    const explain = state.hudMode === 'explain';
+    const row = (k, items, title) => `<span class="k" title="${title}">${k}</span><span class="v">${items.filter(Boolean).map(t => `<span class="it">${t}</span>`).join(' <i>·</i> ')}</span>` + (explain ? `<span class="ex">${title}</span>` : '');
     const b = (v, label) => `<b>${v}</b> ${label}`;
     let html = row('Tiempo', [
       b(fmt(engine.tick), 'ticks'),
@@ -909,19 +940,61 @@
           engine.p.germline && orgCells > 0 ? b(pctf(somaN / orgCells), 'soma') : '',
         ], 'Células que viven en organismos (2 o más) y en organismos de 20 o más; número de organismos; tamaño medio del organismo en el que vive una célula; fracción de soma entre las células de organismos');
       }
-      html += row('Energía', [
+      if (s.reserve != null) html += row('Energía', [
         b(num(s.reserve, 2), 'reserva media (e/m)'),
         b(num(s.meanMass, 2), 'masa media'),
       ], 'Reserva energética media por unidad de masa (estado de condición) y masa media de las células');
     }
-    html += `<span class="tech">${fmt(state.tps)} ticks/s${z > 1.01 ? ` · zoom ${num(z)}×` : ''}</span>`;
-    $('hud').innerHTML = html;
+    html += `<span class="tech">${fmt(state.tps)} ticks/s${z > 1.01 ? ` · zoom ${num(z)}×` : ''}${btns}</span>`;
+    hud.innerHTML = state.hudMode === 'min' ? '<span class="tech"><button type="button" class="hbtn" data-h="full">▾ indicadores</button></span>' : html;
     if (s) $('lineageCount').textContent = `· ${s.lineages} con >1 %`;
     const badge = $('badge');
     if (state.error && engine.kind === 'gpu') { badge.hidden = false; badge.textContent = 'ERROR GPU · ver consola'; }
     else if (s && s.n === 0) { badge.hidden = false; badge.textContent = 'EXTINCIÓN · resembrando…'; }
     else if (!state.running) { badge.hidden = false; badge.textContent = 'EN PAUSA'; }
     else badge.hidden = true;
+  }
+
+  // Los botones del panel de indicadores responden al apretar (no al soltar): el panel se
+  // rehace cada 250 ms y un clic podría caer entre medio. El modo elegido se recuerda.
+  state.hudMode = (() => { try { return localStorage.getItem('fsim.hud') || 'full'; } catch (e) { return 'full'; } })();
+  $('hud').addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-h]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    state.hudMode = b.dataset.h === state.hudMode ? 'full' : b.dataset.h;
+    try { localStorage.setItem('fsim.hud', state.hudMode); } catch (err) { /* sin almacenamiento */ }
+    updateHud();
+  });
+
+  // Cámara con botones: acercar, alejar y vista completa (en el celular no hay rueda ni tecla 0).
+  $('viewCtl').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if (!b || !engine) return;
+    const cv = $('world');
+    if (b.dataset.v === 'home') { setFollow(false); engine.resetView(); return; }
+    engine.zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, b.dataset.v === 'in' ? 1.6 : 1 / 1.6);
+  });
+
+  // En pantallas táctiles no hay «pasar el ratón»: tocar algo con explicación la muestra un momento.
+  if (matchMedia('(hover: none)').matches) {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.hidden = true;
+    toast.setAttribute('role', 'status');
+    document.body.appendChild(toast);
+    let tt = 0;
+    document.addEventListener('click', e => {
+      const el = e.target.closest('[title]');
+      if (!el || el.closest('button, select, a, canvas') || el.matches('input')) return;
+      const text = el.getAttribute('title');
+      if (!text || text.length < 12) return;
+      toast.textContent = text;
+      toast.hidden = false;
+      clearTimeout(tt);
+      tt = setTimeout(() => { toast.hidden = true; }, Math.min(9000, 2500 + text.length * 45));
+    });
   }
 
   // ── Bucle ─────────────────────────────────────────────────────────────────

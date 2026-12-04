@@ -12,6 +12,11 @@
     <section class="stage" id="stage">
       <canvas id="brain" aria-label="Cerebro de la mosca: cada punto es una neurona"></canvas>
       <div class="hud" id="hud">Cargando…</div>
+      <div class="viewctl" id="viewCtl" role="group" aria-label="Cámara">
+        <button type="button" data-v="in" title="Acercar" aria-label="Acercar">+</button>
+        <button type="button" data-v="out" title="Alejar" aria-label="Alejar">−</button>
+        <button type="button" data-v="home" title="Vista frontal (doble clic)" aria-label="Vista frontal">⤢</button>
+      </div>
       <div class="cx-loading" id="loading">
         <p id="loadText">Cargando el conectoma…</p>
         <div class="cx-bar"><i id="loadBar"></i></div>
@@ -66,7 +71,7 @@
           <label title="Baja el brillo de las neuronas en reposo para ver mejor la actividad"><input type="checkbox" id="dim" checked> Atenuar las quietas</label>
           <label title="Giro lento automático"><input type="checkbox" id="spin"> Girar</label>
         </div>
-        <p class="hint">Arrastrar: girar · rueda: zoom · clic: elegir una neurona · doble clic: vista frontal.</p>
+        <p class="hint">Arrastrar: girar · rueda o pellizco: zoom · botón derecho, Mayús o dos dedos: mover · clic o toque: elegir una neurona · doble clic o ⤢: vista frontal.</p>
       </section>
 
       <section class="group" id="selBox" hidden>

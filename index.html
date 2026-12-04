@@ -13,11 +13,21 @@
       <div class="hud" id="hud">Iniciando…</div>
       <div class="badge" id="badge" hidden></div>
       <button class="chip" id="highlightChip" hidden title="Quitar el resaltado"></button>
+      <div class="cpunote" id="cpuNotice" hidden role="status">
+        <b>Versión simple (motor CPU)</b>
+        <span>No se pudo usar WebGPU: <i data-f="why"></i>. Los escenarios con organismos, línea germinal y tejidos necesitan WebGPU: probá con Chrome o Edge actualizados (en Android, versión 12 o más nueva) o con Safari 26 en iPhone.</span>
+        <button type="button" class="x" aria-label="Cerrar el aviso" onclick="this.parentElement.hidden = true">✕</button>
+      </div>
       <div class="orgbox">
         <button class="findorg" id="btnFindOrg" hidden title="Salta a un organismo pluricelular y lo sigue (O)">Ir a un organismo</button>
         <div class="orgcard" id="orgCard" hidden aria-live="polite"></div>
       </div>
       <canvas class="minimap" id="minimap" width="192" height="192" hidden title="Mapa del mundo: haz clic o arrastra para moverte" aria-label="Mapa del mundo"></canvas>
+      <div class="viewctl gpu-only" id="viewCtl" hidden role="group" aria-label="Cámara">
+        <button type="button" data-v="in" title="Acercar" aria-label="Acercar">+</button>
+        <button type="button" data-v="out" title="Alejar" aria-label="Alejar">−</button>
+        <button type="button" data-v="home" title="Vista completa (0 o doble clic)" aria-label="Vista completa">⤢</button>
+      </div>
     </section>
 
     <aside class="panel">

@@ -94,6 +94,13 @@
     tip.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
   }
   function hideTip() { tip.hidden = true; }
+  // Con el dedo no hay «pasar por encima»: un toque fija la lectura hasta tocar otra cosa.
+  const touchClears = [];
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    for (const f of touchClears) f(e.target);
+    if (!(e.target instanceof HTMLCanvasElement && e.target.closest('.chart, #sparks'))) hideTip();
+  });
 
   // ── Base ──────────────────────────────────────────────────────────────────
   class Chart {
@@ -101,12 +108,15 @@
       this.canvas = canvas;
       this.cssH = cssH;
       this.hover = null;
-      canvas.addEventListener('pointermove', e => {
+      const at = e => {
         const r = canvas.getBoundingClientRect();
         this.hover = { x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY };
         this.draw();
-      });
-      canvas.addEventListener('pointerleave', () => { this.hover = null; hideTip(); this.draw(); });
+      };
+      canvas.addEventListener('pointermove', at);
+      canvas.addEventListener('pointerdown', at);
+      canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; this.hover = null; hideTip(); this.draw(); });
+      touchClears.push(t => { if (t !== canvas && this.hover) { this.hover = null; this.draw(); } });
       this.resize();
     }
     resize() {
@@ -451,15 +461,18 @@
         const v = document.createElement('span');
         v.className = 'spark-val';
         this.el.append(name, c, v);
-        c.addEventListener('pointermove', e => {
+        const at = e => {
           const r = c.getBoundingClientRect();
           const N = this.t.length;
           this.hoverIdx = Math.max(0, Math.min(N - 1, Math.round(((e.clientX - r.left) / r.width) * (N - 1))));
           this.draw();
           if (N) showTip(e.clientX, e.clientY, `tick ${fmt(this.t[this.hoverIdx])}`,
             [{ value: this.fmtV(k, this.hist[k][this.hoverIdx]), label: traits[k].label }]);
-        });
-        c.addEventListener('pointerleave', () => { this.hoverIdx = null; hideTip(); this.draw(); });
+        };
+        c.addEventListener('pointermove', at);
+        c.addEventListener('pointerdown', at);
+        c.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; this.hoverIdx = null; hideTip(); this.draw(); });
+        touchClears.push(t => { if (t.className !== 'spark' && this.hoverIdx != null) { this.hoverIdx = null; this.draw(); } });
         this.rows.push({ k, c, v });
       }
       this.clear();

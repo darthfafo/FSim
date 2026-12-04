@@ -1,6 +1,7 @@
 /* Modo Conectoma: lo que no cubre style.css */
 #brain { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 #brain.dragging { cursor: grabbing; }
+#viewCtl { bottom: 12px; }
 
 .cx-loading {
   position: absolute; inset: 0; display: flex; flex-direction: column;

@@ -267,6 +267,7 @@
     if ('germline' in engine.p) $('germline').checked = !!engine.p.germline;
     if ('openFunctions' in engine.p) $('openFunctions').checked = !!engine.p.openFunctions;
     if ('somaAtSite' in engine.p) $('somaAtSite').checked = !!engine.p.somaAtSite;
+    if ('divPolarity' in engine.p) $('divPolarity').checked = !!engine.p.divPolarity;
     $('speedOut').textContent = `${$('speed').value} pasos/frame`;
     state.stepsPerFrame = +$('speed').value;
   }
@@ -295,6 +296,8 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  $('divPolarity').addEventListener('change', e => { if (engine && 'divPolarity' in engine.p) engine.p.divPolarity = e.target.checked; });
+  bindRange('exposure', 'exposure', v => (v === 0 ? 'no' : `interior ×${(1 - v).toFixed(2)}`), v => { engine.p.exposure = v; });
   $('somaAtSite').addEventListener('change', e => { if (engine && 'somaAtSite' in engine.p) engine.p.somaAtSite = e.target.checked; });
   $('openFunctions').addEventListener('change', e => { if (engine && 'openFunctions' in engine.p) engine.p.openFunctions = e.target.checked; });
   bindRange('typeSorting', 'typeSorting', v => (v === 0 ? 'no' : v.toFixed(2)), v => { engine.p.typeSorting = v; });
@@ -725,7 +728,7 @@
     q('id').textContent = '#' + o.body;
     q('body').innerHTML = `
       ${dead ? '<p class="note">Murió. Últimos datos:</p>' : state.orgNote ? `<p class="note">${state.orgNote}</p>` : ''}
-      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
+      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.polarity != null ? ` · <span title="Gen de polaridad de división de su genoma: hacia afuera crece por las puntas (filamentos, ramas); a lo largo del borde crece redondo">${o.polarity > 0.25 ? 'crece por las puntas' : o.polarity < -0.25 ? 'crece redondo' : 'crecimiento mixto'}</span>` : ''}${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
       ${seg.length ? `<div class="orgbar">${seg.join('')}</div>` : ''}
       ${rows.length ? `<ul class="orgtypes">${rows.map(r => `<li${r.n ? '' : ' class="off"'}>
         <span class="sw" style="background:${r.c}"></span><span>${r.label}</span><span class="mono">${r.n}</span>

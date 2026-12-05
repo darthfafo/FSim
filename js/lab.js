@@ -184,6 +184,7 @@
     }
     const nucRings = [];
     const orgs = [];
+    const morph = [];   // forma de cada organismo ≥ minN: genoma, tamaño, elongación, fracción en el borde
     const featCount = {};
     for (const [r, mem] of members) {
       biggest = Math.max(biggest, mem.length);
@@ -307,6 +308,7 @@
       }
       typeHist[nT]++; typeSum += nT; typeOrgs++;
       if (nT >= 3) inTri += mem.length;
+      morph.push({ g: s.meta[alive[mem[0]] * 4 + 3] - 1, n: mem.length, elong, rim: nBord / mem.length, r90, fill: Math.min(1.5, ar * 0.9 / Math.max(r90 * r90, 1)) });
       // Línea germinal con forma de célula: borde de soma («membrana») y centro de germen («núcleo»).
       if (nBord >= 5 && nC >= 5 && sB + sI > 0) {
         const fb = sB / nBord, fc = sC / nC;
@@ -327,6 +329,32 @@
       }
     }
     orgs.sort((a, b) => b.n * b.D - a.n * a.D);
+    // ── Morfoespacio ──
+    // Formas efectivas: e^H sobre clases de (redondez, borde, tamaño). Heredabilidad de la forma:
+    // parte de la varianza (de redondez y de borde) que explica el genoma, entre genomas con ≥ 2 organismos.
+    const mbin = m => Math.min(3, Math.floor(m.elong * 4)) * 8 + Math.min(3, Math.floor(m.fill * 4)) * 2 + (m.n >= 60 ? 1 : 0);
+    const mh = new Map();
+    for (const m of morph) mh.set(mbin(m), (mh.get(mbin(m)) || 0) + 1);
+    let Hm = 0;
+    for (const c of mh.values()) { const p = c / morph.length; Hm -= p * Math.log(p); }
+    const herit = key => {
+      const byG = new Map();
+      for (const m of morph) { if (!byG.has(m.g)) byG.set(m.g, []); byG.get(m.g).push(m[key]); }
+      const groups = [...byG.values()].filter(v => v.length >= 2);
+      const all = groups.flat();
+      if (all.length < 6 || groups.length < 2) return null;
+      const mu = all.reduce((a, v) => a + v, 0) / all.length;
+      let sst = 0, ssb = 0;
+      for (const v of all) sst += (v - mu) ** 2;
+      for (const gv of groups) { const m = gv.reduce((a, v) => a + v, 0) / gv.length; ssb += gv.length * (m - mu) ** 2; }
+      // Corrección por grupos pequeños (ω² aproximado): resta lo que explicaría el azar.
+      const k = groups.length, N = all.length, msw = (sst - ssb) / Math.max(N - k, 1);
+      return sst > 0 ? +Math.max(0, (ssb - (k - 1) * msw) / (sst + msw)).toFixed(2) : null;
+    };
+    const mean = key => (morph.length ? +(morph.reduce((a, m) => a + m[key], 0) / morph.length).toFixed(2) : 0);
+    // Gen 14 (polaridad: > 0 crece por las puntas, < 0 por el interior): reparto entre organismos y su forma.
+    for (const m of morph) m.pol = s.genomes ? Math.tanh(f16(s.genomes[m.g * s.GV * 8 + 8 + 14])) : 0;
+    const polGroup = (lo, hi) => { const a = morph.filter(m => m.pol >= lo && m.pol < hi); return a.length ? `${a.length}:${(a.reduce((x, m) => x + m.fill, 0) / a.length).toFixed(2)}` : '0'; };
     const inOrg = orgs.reduce((a, g) => a + g.n, 0);
     const inLayered = orgs.reduce((a, g) => a + (g.layered ? g.n : 0), 0);
     const meanD = inOrg ? orgs.reduce((a, g) => a + g.n * g.D, 0) / inOrg : 0;
@@ -349,6 +377,10 @@
       rimByType: rimT.map((v, t) => (rimN[t] ? +(v / rimN[t]).toFixed(3) : null)),
       rhoByType: rhoByType.map((v, t) => (rhoByTypeN[t] ? +(v / rhoByTypeN[t]).toFixed(2) : null)),
       functions: fnSum.map((v, t) => (v && fnN[t] ? v.map(x => +(x / fnN[t]).toFixed(2)) : null)), fGL: +(n ? inGL / n : 0).toFixed(3), gltop: gl.sort((a, b) => b.n - a.n).slice(0, 6),
+      nMorph: morph.length, morphTypes: +Math.exp(Hm).toFixed(1), roundMean: mean('elong'), rimMean: mean('rim'),
+      heritRound: herit('elong'), heritRim: herit('rim'), heritSize: herit('n'), fillMean: mean('fill'), heritFill: herit('fill'),
+      polTips: polGroup(0.3, 2), polMid: polGroup(-0.3, 0.3), polInner: polGroup(-2, -0.3),
+      morph: o.keepMorph ? morph : undefined,
       rings, nucRings: nucRings.length, fNucRings: +(n ? inNucRings / n : 0).toFixed(3),
       score: +(fOrg * Math.min(meanD, 4) + 2 * fLay + 2 * (n ? inNucRings / n : 0)).toFixed(3),
       feats: featCount, top: orgs.slice(0, 6), dbg: o.dbg, rtop: nucRings.sort((a, b) => b.n - a.n).slice(0, 6),

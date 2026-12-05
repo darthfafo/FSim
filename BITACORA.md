@@ -13,6 +13,7 @@ timeline
   Complejidad : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos
   Tejidos : Orden por tipo robusto : Intercambio de vecinas : Soma que se divide : Tejidos en su sitio
   Cerebros : El conectoma de la mosca
+  Formas : Morfoespacio y gen de polaridad
 ```
 
 ## Índice
@@ -38,9 +39,10 @@ timeline
 19. [Soma que se divide](#19-soma-que-se-divide)
 20. [El soma se divide sólo en su sitio](#20-el-soma-se-divide-sólo-en-su-sitio)
 21. [El conectoma de la mosca](#21-el-conectoma-de-la-mosca)
-22. [Lo que aprendimos: principios](#22-lo-que-aprendimos-principios)
-23. [Trampas y errores](#23-trampas-y-errores)
-24. [Estado actual y próximos pasos](#24-estado-actual-y-próximos-pasos)
+22. [Formas que se heredan: un primer intento](#22-formas-que-se-heredan-un-primer-intento)
+23. [Lo que aprendimos: principios](#23-lo-que-aprendimos-principios)
+24. [Trampas y errores](#24-trampas-y-errores)
+25. [Estado actual y próximos pasos](#25-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -480,7 +482,37 @@ En pantalla, sin embargo, aparecen grupos más grandes. Por ejemplo, un organism
 - Un cerebro entero de insecto cabe de sobra en una GPU de navegador. El cuello de botella no es la cantidad de neuronas sino los despachos por paso.
 - Sin actividad espontánea, el modelo está en reposo hasta que se lo estimula. Es una limitación del modelo, no un error.
 
-## 22. Lo que aprendimos: principios
+## 22. Formas que se heredan: un primer intento
+
+**El objetivo:** que los organismos puedan evolucionar formas que los ayuden a prevalecer y a diferenciarse. Que la forma tenga un costo y un beneficio: lo compacto se defiende mejor y lo alargado o ramificado come más.
+
+**Primero, medir.** El laboratorio ahora describe el morfoespacio de los organismos de 20 células o más:
+- **redondez:** raíz del cociente entre los ejes, 1 = redondo;
+- **fracción de borde;**
+- **compacidad:** qué parte del círculo que ocupa el organismo está llena de células;
+- **formas efectivas:** e^H sobre clases de forma y tamaño;
+- **heredabilidad:** qué parte de la variación de forma explica el genoma, ω² entre genomas con 2 organismos o más.
+
+**Lo que había:** conviven unas 13 formas distintas, pero la forma casi no se hereda: heredabilidad de la redondez de 0 a 0,14. Sin herencia, la selección no tiene sobre qué actuar.
+
+**Lo que probamos:**
+- **Exposición** (ya existía, ahora con deslizador): el interior absorbe menos y el borde come más. No cambió las formas.
+- **Gen 14, polaridad** (opción «Gen de polaridad de división»), en tres pasos:
+  1. Orientar el eje de división hacia afuera (crecer por las puntas) o a lo largo del borde (crecer redondo).
+  2. Pegarse más por los polos o por los costados.
+  3. Que sólo se dividan las puntas o sólo el interior.
+- **Prueba de fuerza bruta:** con la polaridad forzada al máximo en todos (±0,95), la redondez salió igual (0,55–0,60) con el tejido fluido, con espacio libre y con el tejido rígido. Recién con la zona de crecimiento se ve a simple vista una diferencia: organismos lobulados contra manchas compactas.
+- **Con el gen libre para evolucionar** (3 semillas, 6000 ticks): no apareció una relación clara entre el gen y la forma. La heredabilidad de la compacidad fue de 0,08–0,65 con el gen y de 0,08–0,36 sin él, y las diferencias entre grupos cambiaron de signo según la semilla.
+
+**Por qué no alcanzó:**
+- **Apiñamiento:** los organismos llenan el mundo como una espuma, y cada uno tiene la forma del hueco que le dejan los vecinos.
+- **Tejido líquido:** con la adhesión, el deslizamiento y el intercambio de vecinas que pusimos para que cada tipo encuentre su sitio, cualquier forma se redondea, como una gota. Ordenar por tipo pide un tejido fluido, y conservar una forma pide uno sólido.
+
+**La idea para el próximo intento:** uniones que recuerdan quién nació de quién, como resortes entre madre e hija, igual que en las algas filamentosas y los hongos. La red de uniones sería la forma del organismo, y las reglas de división que la arman se heredarían.
+
+Quedaron en el motor, apagados por defecto: el gen de polaridad (`divPolarity`), la exposición en la interfaz y la prueba `polForce` del laboratorio.
+
+## 23. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -498,7 +530,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 23. Trampas y errores
+## 24. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -517,7 +549,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 24. Estado actual y próximos pasos
+## 25. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;
@@ -534,6 +566,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo:**
+- formas heredables con uniones madre–hija (resortes), para que la forma no se derrita en un tejido fluido;
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.

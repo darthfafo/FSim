@@ -112,6 +112,7 @@
     swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
     somaDivs: 0,          // divisiones que le quedan a una célula de soma recién nacida del germen (0 = el soma nunca se divide)
     somaAtSite: false,    // el soma sólo se divide si está a la profundidad que le toca según su función
+    divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
     sigDA: 0.3,
@@ -336,7 +337,7 @@ struct Params {
   somaTypes: f32, typeCohesion: f32, openFunctions: f32, typeSorting: f32,
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
-  somaDivs: f32, somaAtSite: f32, pad6: f32, pad7: f32,
+  somaDivs: f32, somaAtSite: f32, divPolarity: f32, polForce: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -822,6 +823,11 @@ fn thinkCell(i: u32, thinkNow: bool) {
   var push = vec2f(0.0);
   var kinV = vec2f(0.0);
   var kinL = 0.0;
+  var kinT = vec3f(0.0);   // tensor de direcciones a las vecinas del cuerpo (xx, yy, xy): eje local del tejido
+  // Polaridad (gen 14): eje propio de la célula y cuánto se pega por los polos (> 0) o por los costados (< 0).
+  // (polForce ≠ 0: prueba de laboratorio con la misma polaridad para todos.)
+  let polG = select(0.0, select(tanhs(gene(g, 14u)), P.polForce, P.polForce != 0.0), germMode && P.divPolarity > 0.5);
+  let axI = vec2f(cos(body.w), sin(body.w));
   var forV = vec2f(0.0);
   var nN = 0.0;
   var nK = 0.0;
@@ -864,7 +870,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
         let kin = hueDist(unpack2x16float(zb & 0xFFFFu).x, hueI) < P.kinDist;
         let mate = select(kin, (zb >> 16u) == bidI, bodyMode);
         nN += 1.0;
-        if (mate) { nK += 1.0; kinV += d; kinL += sqrt(d2); } else { forV += d; }
+        if (mate) { nK += 1.0; kinV += d; kinL += sqrt(d2); kinT += vec3f(d.x * d.x, d.y * d.y, d.x * d.y) / (d2 + 1e-4); } else { forV += d; }
         let mv0 = upk(n0.w);
         let mj = max(mv0.x, 0.1);
         // Mismo tipo celular y mismo cuerpo: se compactan más según su gen de cohesión (adhesión
@@ -891,7 +897,11 @@ fn thinkCell(i: u32, thinkNow: bool) {
           // Adhesión homotípica: el mismo tipo celular del mismo cuerpo se pega más, según su gen de
           // cohesión. El tipo más cohesivo queda dentro y los tipos forman dominios (organelas).
           let hom = select(1.0, 1.0 + (P.typeCohesion + P.homoAdh) * myCoh, sameT) * select(1.0, 1.0 + P.germCohesion, sameT && fate == 0u);
-          let a = mix(adh, sqrt(adh * nw.y), P.adhMutual) * hom;
+          // Adhesión polar: con polaridad > 0 se pega más a las vecinas alineadas con su eje (cadenas,
+          // filamentos); con < 0, a las de los costados (láminas, formas compactas).
+          let cA = dot(d, axI) / dist;
+          let polF = max(0.15, 1.0 + polG * (2.0 * cA * cA - 1.0));
+          let a = mix(adh, sqrt(adh * nw.y), P.adhMutual) * hom * polF;
           if (a > 0.0) { sep += d * (a * P.adhesion * (dist - rr) / dist); }
         }
         if (dist < rr * 1.3 && mate) {
@@ -1022,6 +1032,26 @@ ${nnWGSL()}
   }
 
   var nth = body.w + turn + (rnd() - 0.5) * 0.1;
+  // Polaridad de división (gen 14, heredable): la célula que puede dividirse alinea su eje —y con él
+  // el de la división— hacia afuera de su organismo (gen > 0: crece por las puntas, filamentos y
+  // ramas) o a lo largo del borde (gen < 0: crece alrededor, formas redondas y compactas).
+  // Todas las células del organismo se alinean (la adhesión por los polos necesita que ambas lo estén).
+  if (germMode && P.divPolarity > 0.5 && nK > 0.0) {
+    let pol = polG;
+    // Eje del tejido alrededor: dirección principal de las vecinas (en una cadena, a lo largo de ella).
+    // Si el vecindario es parejo (sin eje claro), se usa la dirección hacia afuera del organismo.
+    let tA = 0.5 * atan2(2.0 * kinT.z, kinT.x - kinT.y);
+    let aniso = length(vec2f(kinT.x - kinT.y, 2.0 * kinT.z)) / (kinT.x + kinT.y + 1e-4);
+    let out = -kinV / (length(kinV) + 1e-4);
+    let along = select(out, vec2f(cos(tA), sin(tA)), aniso > 0.3);
+    let ax = select(vec2f(-along.y, along.x), along, pol > 0.0);
+    var ta = atan2(ax.y, ax.x);
+    // El eje no tiene sentido: se toma el extremo más cercano a donde ya mira la célula.
+    var dth = ta - nth;
+    dth = dth - 6.2831853 * floor((dth + 3.1415927) / 6.2831853);
+    if (abs(dth) > 1.5707963) { dth = dth - sign(dth) * 3.1415927; }
+    nth = nth + dth * 0.35 * abs(pol);
+  }
   nth = nth - 6.2831853 * floor(nth / 6.2831853);
   // La célula motora es soma especializado en moverse (y con las uniones arrastra al organismo).
   let spd = idv.w * select(thrust * 0.3, thrust, thrust > 0.0) * (1.0 + 2.0 * P.somaBonus * myL.z);
@@ -1047,6 +1077,11 @@ ${nnWGSL()}
   if (P.sigTox > 0.0) { spent += P.sigTox * field[SIG + SN + si]; }
   if (gain > 0.0) { atomicAdd(&atom[XFER + i], u32(gain * FX)); }
   cells[RSTATE + i] = vec4f(m0, m1, st.z, spent);
+  // Zona de crecimiento (gen 14): con polaridad > 0 sólo se dividen las puntas (pocas vecinas del
+  // cuerpo en contacto), como las hifas de un hongo o un alga filamentosa: el organismo crece en
+  // filamentos y ramas. Con < 0 sólo se divide el interior (muchas vecinas): crece compacto.
+  if (polG > 0.0 && kinTouch > mix(6.0, 2.0, polG)) { nDiv = 0.0; }
+  if (polG < 0.0 && nK > 0.0 && kinTouch < mix(0.0, 4.0, -polG)) { nDiv = 0.0; }
   // Soma que se divide sólo en su sitio: si está más adentro de la profundidad que le toca según su
   // función (la misma del orden por tipo), no se divide. Así los dominios crecen donde deben estar.
   if (soma && P.somaAtSite > 0.5 && P.somaDivs > 0.0) {
@@ -1681,6 +1716,7 @@ var<workgroup> wst: array<atomic<u32>, 80>;
     outb[INSP + 36u + 3u * t] = bitcast<u32>(fl.z);
   }
   outb[INSP + 46u] = bitcast<u32>(P.adultMin + 300.0 / (1.0 + exp(-gene(mt.w - 1u, 13u))));
+  outb[INSP + 47u] = bitcast<u32>(tanhs(gene(mt.w - 1u, 14u)));
 }
 `;
   }
@@ -2321,7 +2357,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[104] = p.somaTypes || 1; f[105] = p.typeCohesion || 0; f[106] = p.openFunctions ? 1 : 0; f[107] = p.typeSorting || 0;
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
-      f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = 0; f[119] = 0;
+      f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = p.divPolarity ? 1 : 0; f[119] = p.polForce || 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2387,6 +2423,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       // y, para cada tipo de soma, cuánto dedica a proteger, absorber y moverse.
       for (let k = 8; k < 12; k++) g[k] = rand() * 2;
       for (let k = 12; k < 21; k++) g[k] = gauss() * 0.6;
+      g[22] = gauss() * 0.8;   // gen 14: polaridad de división
       g[21] = gauss();   // tamaño adulto (ciclo de vida): 15 + 300·sigmoide(gen)
       const s1 = 1.3 / Math.sqrt(NI), s2 = 1.6 / Math.sqrt(NH);
       for (let k = 8 * HB; k < 8 * OV; k++) g[k] = gauss() * s1;
@@ -2769,6 +2806,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           desc.org = {
             body: u[28], n: counts.reduce((a, b) => a + b, 0), counts, funcs,
             cx: f[35], cy: f[36], adult: this.p.lifeCycle && this.p.germline ? f[46] : 0,
+            polarity: this.p.divPolarity && this.p.germline ? f[47] : null,
             germline: !!this.p.germline, open: !!this.p.openFunctions, types: this.p.somaTypes || 1,
           };
         }

@@ -522,9 +522,19 @@ En pantalla, sin embargo, aparecen grupos más grandes. Por ejemplo, un organism
 
 **Conclusión:** en este mundo las células se renuevan demasiado rápido para que una red de uniones sostenga una forma. No quedó en el motor: agregaba una región de memoria para todas las células y no aportaba nada medible. El código está en la rama `experimento-uniones`.
 
-**Ideas para un tercer intento:**
-- «cicatrizar»: cuando una célula unida muere, que sus vecinas unidas se unan entre sí y la cadena no se corte;
-- que la forma dependa de algo que dure más que una célula, como una matriz extracelular o una pared que el organismo deposita y hereda.
+**Tercer intento: matriz extracelular.** Algo que dure más que las células, como la pared de las plantas o la matriz de los tejidos:
+- cada organismo deposita «pared» en una grilla (una celda cada 2 unidades), con dueño;
+- la pared se degrada despacio, con una vida media de unos 350 ticks, más que una célula típica;
+- la pared ajena densa no se puede pisar, así que entre organismos quedan paredes;
+- en el contorno de la pared propia, las células reciben un empujón hacia adentro, y el organismo sólo crece donde una célula que se asoma alcanza a depositar pared;
+- el gen 14 decide quién deposita de más: las puntas (crecer en dedos y ramas) o todo el borde (crecer redondo).
+
+**Qué pasó:**
+- Con la primera versión (atraer hacia la pared más densa), los rastros de los organismos que se mueven y mueren cubrieron el 95 % del mundo y bloquearon a los vivos.
+- Con la pared que confina, la cobertura bajó al 60–70 %, pero la forma forzada siguió igual: redondez 0,58 contra 0,57 y compacidad 0,87 contra 0,88.
+- En pantalla se ve el porqué de fondo: los organismos son chicos (unas 20 células de mediana) y viven poco, porque se los comen, se parten o se reproducen enseguida. Con 20 células no hay diferencia entre crecer por las puntas o parejo: todo es una manchita.
+
+**Conclusión de los tres intentos:** una forma necesita **tamaño y tiempo** para expresarse, y en este mundo los organismos no tienen ninguno de los dos. Antes de que la forma pueda evolucionar, hace falta una ecología con organismos grandes y longevos. Por ejemplo, que el tamaño proteja de verdad sin que las depredadoras desaparezcan, o recursos que premien crecer en vez de reproducirse pronto. El código de la matriz está en la rama `experimento-matriz`.
 
 Quedaron en el motor, apagados por defecto: el gen de polaridad (`divPolarity`), la exposición en la interfaz y la prueba `polForce` del laboratorio.
 
@@ -582,7 +592,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo:**
-- formas heredables: uniones que cicatricen al morir una célula, o una matriz extracelular que dure más que las células (las uniones madre–hija solas no alcanzaron);
+- formas heredables: primero una ecología con organismos grandes y longevos (con unas 20 células de mediana y poca vida, ni el gen de polaridad, ni las uniones madre–hija, ni la matriz extracelular cambiaron la forma);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.

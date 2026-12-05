@@ -508,7 +508,23 @@ En pantalla, sin embargo, aparecen grupos más grandes. Por ejemplo, un organism
 - **Apiñamiento:** los organismos llenan el mundo como una espuma, y cada uno tiene la forma del hueco que le dejan los vecinos.
 - **Tejido líquido:** con la adhesión, el deslizamiento y el intercambio de vecinas que pusimos para que cada tipo encuentre su sitio, cualquier forma se redondea, como una gota. Ordenar por tipo pide un tejido fluido, y conservar una forma pide uno sólido.
 
-**La idea para el próximo intento:** uniones que recuerdan quién nació de quién, como resortes entre madre e hija, igual que en las algas filamentosas y los hongos. La red de uniones sería la forma del organismo, y las reglas de división que la arman se heredarían.
+**Segundo intento: uniones madre–hija.** Como en las algas filamentosas y los hongos, cada célula queda unida a su madre por un resorte. La red de uniones sería la forma del organismo, y las reglas que la arman se heredarían:
+- cada célula guarda hasta 4 uniones (su madre y 3 hijas) por su número único, así sobreviven al reordenamiento de la memoria;
+- el gen 14 decide si la hija nace en la punta de la cadena o de costado;
+- un gen 15 decide cuánto se pega a las vecinas con las que no está unida.
+
+**Qué pasó:** las uniones funcionan, pero no duran.
+- Sólo el 10–15 % de las células conserva la unión con su madre.
+- Entre las recién nacidas, un tercio: las demás son propágulos que fundan otro organismo.
+- Entre las de más de 200 ticks, el 5 %: la madre ya murió, de vieja o mordida.
+- Con la forma forzada (cadenas abiertas contra formas compactas), la redondez salió 0,64 contra 0,63, y 0,59 contra 0,59 con el tejido rígido.
+- Sin depredadores para que las células vivan más, la multicelularidad se derrumba (2 %): el tamaño sirve justamente para protegerse de ellos.
+
+**Conclusión:** en este mundo las células se renuevan demasiado rápido para que una red de uniones sostenga una forma. No quedó en el motor: agregaba una región de memoria para todas las células y no aportaba nada medible. El código está en la rama `experimento-uniones`.
+
+**Ideas para un tercer intento:**
+- «cicatrizar»: cuando una célula unida muere, que sus vecinas unidas se unan entre sí y la cadena no se corte;
+- que la forma dependa de algo que dure más que una célula, como una matriz extracelular o una pared que el organismo deposita y hereda.
 
 Quedaron en el motor, apagados por defecto: el gen de polaridad (`divPolarity`), la exposición en la interfaz y la prueba `polForce` del laboratorio.
 
@@ -566,7 +582,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo:**
-- formas heredables con uniones madre–hija (resortes), para que la forma no se derrita en un tejido fluido;
+- formas heredables: uniones que cicatricen al morir una célula, o una matriz extracelular que dure más que las células (las uniones madre–hija solas no alcanzaron);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.

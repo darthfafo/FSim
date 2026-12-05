@@ -112,6 +112,10 @@
     swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
     somaDivs: 0,          // divisiones que le quedan a una célula de soma recién nacida del germen (0 = el soma nunca se divide)
     somaAtSite: false,    // el soma sólo se divide si está a la profundidad que le toca según su función
+    matrix: false,        // matriz extracelular: cada organismo deposita una pared que dura más que sus células
+    matRate: 0.01,        // depósito por célula y tick
+    matDecay: 0.998,      // conservación por tick (vida media ~350 ticks, más que la de una célula típica)
+    matPull: 1.5,         // empujón hacia adentro en el contorno de la matriz propia
     divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
@@ -194,17 +198,18 @@
     const NBX = Math.floor(W / p.perception), NB = NBX * NBX;
     const FW = Math.ceil(W / p.foodRes), FN = FW * FW;
     const SW = Math.ceil(W / p.sigRes), SN = SW * SW;
-    const L = { W, MAX, GMAX, NBX, NB, FW, FN, SW, SN };
+    const MW = Math.ceil(W / 2), MN2 = MW * MW;   // matriz extracelular: una celda cada 2 unidades
+    const L = { W, MAX, GMAX, NBX, NB, FW, FN, SW, SN, MW, MN2 };
     // atom (u32 atómicos)
     L.DMG = 0; L.XFER = MAX; L.BINC = 2 * MAX; L.DEM = L.BINC + NB; L.DEP = L.DEM + FN;
     L.SDEP = L.DEP + FN; L.GREF = L.SDEP + 2 * SN; L.GACC = L.GREF + GMAX; L.CTRL = L.GACC + GMAX * 8;
-    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 16; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.SWP = L.MINI + 4 * MN * MN; L.ATOM_N = L.SWP + MAX;
+    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 16; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.SWP = L.MINI + 4 * MN * MN; L.MDEP = L.SWP + MAX; L.MOWN = L.MDEP + MN2; L.ATOM_N = L.MOWN + MN2;
     // lists (u32)
     L.FREE = 0; L.BREQ = MAX; L.GFREE = L.BREQ + BCAP;
     L.GALLOC = L.GFREE + GMAX; L.BSTART = L.GALLOC + GMAX; L.CKEY = L.BSTART + NB + 1;
     L.LISTS_N = L.CKEY + MAX;
     // field (f32)
-    L.FOOD = 0; L.FTMP = FN; L.SHR = 2 * FN; L.SIG = 3 * FN; L.STMP = L.SIG + 2 * SN; L.FIELD_N = L.STMP + 2 * SN;
+    L.FOOD = 0; L.FTMP = FN; L.SHR = 2 * FN; L.SIG = 3 * FN; L.STMP = L.SIG + 2 * SN; L.MAT = L.STMP + 2 * SN; L.FIELD_N = L.MAT + MN2;
     // out (u32)
     L.SAMP = 0; L.INSP = SAMPLE_N * TS; L.GSUM = L.INSP + INSP_N; L.OUT_N = L.GSUM + GMAX * GSUM_N;
     return L;
@@ -307,6 +312,11 @@ const CCS: u32 = ${L.CCS}u;
 const BMX: u32 = ${L.BMX}u;
 const MINI: u32 = ${L.MINI}u;
 const SWP: u32 = ${L.SWP}u;
+const MW: u32 = ${L.MW}u;
+const MN2: u32 = ${L.MN2}u;
+const MDEP: u32 = ${L.MDEP}u;   // depósito de matriz del tick (punto fijo)
+const MOWN: u32 = ${L.MOWN}u;   // dueño de cada celda de matriz (cuerpo + 1; 0 = nadie)
+const MAT: u32 = ${L.MAT}u;     // densidad de matriz (en field)
 const MN: u32 = ${MN}u;
 `;
   }
@@ -338,6 +348,7 @@ struct Params {
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
   somaDivs: f32, somaAtSite: f32, divPolarity: f32, polForce: f32,
+  matrix: f32, matRate: f32, matDecay: f32, matPull: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -956,6 +967,40 @@ fn thinkCell(i: u32, thinkNow: bool) {
     sep += kd * (P.typeSorting * (asym - 0.55 * pref));
   }
 
+  // Matriz extracelular: cada célula de un organismo deposita «pared» donde está, y la matriz de su
+  // propio organismo la atrae hacia donde es más densa. La matriz dura más que las células: cuando una
+  // muere, otra ocupa su lugar en la misma pared y la forma se conserva. El gen 14 decide quién
+  // deposita de más para agrandar el organismo: las puntas (> 0: la matriz crece en dedos y ramas)
+  // o todo el borde por igual (< 0: crece parejo, redondo).
+  if (germMode && P.matrix > 0.5 && nK > 0.0) {
+    let myB = bitcast<u32>(aux.z) + 1u;
+    let mk = matIdx(pv.xy);
+    let polM = select(tanhs(gene(g, 14u)), P.polForce, P.polForce != 0.0);
+    let asymM = length(kinV) / (kinL + 1e-3);
+    let edgeM = clamp(asymM * 2.0, 0.0, 1.0);
+    let tipM = clamp((3.0 - kinTouch) * 0.5, 0.0, 1.0);
+    let wM = 0.3 + 1.5 * mix(edgeM, tipM, 0.5 + 0.5 * polM);
+    let ownM = atomicLoad(&atom[MOWN + mk]);
+    // La matriz ajena densa no se pisa (entre organismos quedan paredes); la fina (rastros viejos), sí.
+    if (ownM == myB || ownM == 0u || field[MAT + mk] < 0.3) {
+      atomicStore(&atom[MOWN + mk], myB);
+      atomicAdd(&atom[MDEP + mk], u32(wM * P.matRate * FX));
+      spent += wM * P.matRate * 0.5;   // fabricar pared cuesta
+    }
+    let mx = mk % MW;
+    let my = mk / MW;
+    let kR = my * MW + (mx + 1u) % MW;
+    let kL = my * MW + (mx + MW - 1u) % MW;
+    let kU = ((my + 1u) % MW) * MW + mx;
+    let kD = ((my + MW - 1u) % MW) * MW + mx;
+    // Confinamiento: en el contorno de la matriz propia, un empujón hacia adentro. Adentro no hay
+    // fuerza (las células se mueven y se ordenan libres); afuera sólo se queda quien alcanza a
+    // depositar pared antes de que la traigan de vuelta: así crece el organismo, y crece más por
+    // donde más se deposita.
+    let grM = vec2f(matOf(kR, myB) - matOf(kL, myB), matOf(kU, myB) - matOf(kD, myB)) * 0.5;
+    sep += grM * P.matPull;
+  }
+
   // Si se llegó al tope de vecinas (zona apiñada), la repulsión vista se queda corta:
   // se escala con una estimación de cuántas vecinas hay de verdad en el radio de percepción.
   if (checked >= maxN) {
@@ -1350,6 +1395,25 @@ fn capacityAt(k: u32) -> f32 {
   let cap = capacityAt(k);
   f += P.regen * (cap - f) * mix(1.0, min(f / max(cap, 1e-3), 1.0) + 0.02, P.regenLogistic);
   field[FTMP + k] = max(f, 0.0);
+}
+
+// Matriz extracelular: suma lo depositado en el tick y se degrada despacio. Sin densidad, la celda
+// queda libre (sin dueño).
+@compute @workgroup_size(${WG}) fn matUpdate(@builtin(global_invocation_id) gid: vec3u) {
+  let k = gid.x;
+  if (k >= MN2) { return; }
+  let m = min(field[MAT + k] * P.matDecay + f32(takeAtom(MDEP + k)) / FX, 2.0);
+  field[MAT + k] = m;
+  if (m < 0.02) { atomicStore(&atom[MOWN + k], 0u); }
+}
+fn matIdx(p: vec2f) -> u32 {
+  let x = min(u32(max(p.x, 0.0) * 0.5), MW - 1u);
+  let y = min(u32(max(p.y, 0.0) * 0.5), MW - 1u);
+  return y * MW + x;
+}
+// Presencia de la matriz de un cuerpo en una celda (0 fuera, 1 dentro; la ajena no cuenta).
+fn matOf(k: u32, owner: u32) -> f32 {
+  return select(0.0, smoothstep(0.05, 0.3, field[MAT + k]), atomicLoad(&atom[MOWN + k]) == owner);
 }
 
 @compute @workgroup_size(${WG}) fn foodCopy(@builtin(global_invocation_id) gid: vec3u) {
@@ -1832,6 +1896,7 @@ struct RP {
   cursorColor: vec4f,
   rs: f32, highlight: u32, texW: f32, texH: f32,
   bloom: f32, germ: f32, openF: f32, selBody: u32,
+  showMat: f32, rp1: f32, rp2: f32, rp3: f32,
 };
 @group(0) @binding(0) var<uniform> R: RP;
 @group(0) @binding(1) var<storage, read> cells: array<vec4f>;
@@ -1993,6 +2058,12 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     let v = min(field[FOOD + fy * FW + fx] * R.foodScale, 1.2);
     c += v * vec3f(0.04, 0.13, 0.11);
   }
+  // Matriz extracelular: un velo tenue donde los organismos depositaron pared.
+  if (R.showMat > 0.5) {
+    let mi = min(u32(w.y * 0.5), MW - 1u) * MW + min(u32(w.x * 0.5), MW - 1u);
+    let mv = 1.0 - exp(-field[MAT + mi] * 0.35);
+    c += mv * vec3f(0.11, 0.08, 0.17);
+  }
   if (R.showSig == 1u) {
     let sx = min(u32(w.x / SIGRES), SW - 1u);
     let sy = min(u32(w.y / SIGRES), SW - 1u);
@@ -2021,7 +2092,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     ['clearBins', WG], ['countCells', WG], ['scanBins', 256], ['scatterCells', WG], ['think', WG],
     ['orderInit', WG], ['gather0', WG], ['put0', WG], ['gather1', WG], ['put1', WG], ['gather2', WG], ['put2', WG],
     ['gather3', WG], ['put3', WG], ['freeRebuild', WG], ['shareFood', WG], ['metabolism', WG],
-    ['births', WG], ['commit', 1], ['genomeGC', WG], ['foodInit', WG], ['foodUpdate', WG],
+    ['births', WG], ['commit', 1], ['genomeGC', WG], ['foodInit', WG], ['foodUpdate', WG], ['matUpdate', WG],
     ['foodCopy', WG], ['sigUpdate', WG], ['sigCopy', WG], ['allocGenome', 1], ['spawn', WG],
     ['spawnCommit', 1], ['killArea', WG], ['addFood', WG], ['clearStats', WG], ['stats', WG],
     ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickResolve', 1], ['orgAccum', WG], ['pickWrite', 1],
@@ -2084,10 +2155,10 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(120 * 4);
+      this.uData = new ArrayBuffer(124 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
-      this.rData = new ArrayBuffer(36 * 4);
+      this.rData = new ArrayBuffer(40 * 4);
       this.rf = new Float32Array(this.rData);
       this.ru = new Uint32Array(this.rData);
       device.lost.then(info => {
@@ -2118,8 +2189,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(120 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
-        runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
+        uniform: mk(124 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        runiform: mk(40 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
         atom: mk(L.ATOM_N * 4, S | CD | CS, 'atom'),
@@ -2358,6 +2429,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
       f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = p.divPolarity ? 1 : 0; f[119] = p.polForce || 0;
+      f[120] = p.matrix ? 1 : 0; f[121] = p.matRate == null ? 0.01 : p.matRate; f[122] = p.matDecay == null ? 0.998 : p.matDecay; f[123] = p.matPull == null ? 1.5 : p.matPull;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2401,6 +2473,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.dispatch(pass, 'births', BCAP);
       this.dispatch(pass, 'commit', 1);
       this.dispatch(pass, 'genomeGC', L.GMAX);
+      if (this.p.matrix && this.p.bodies) this.dispatch(pass, 'matUpdate', L.MN2);
       this.dispatch(pass, 'foodUpdate', L.FN);
       this.dispatch(pass, 'foodCopy', L.FN);
       this.dispatch(pass, 'sigUpdate', 2 * L.SN);
@@ -2672,6 +2745,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         : cam.zoom < 2.5 ? Math.min(1, Math.max(0.5, 1100 / big)) : 1;
       f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = p.openFunctions ? 1 : 0;
       u[35] = sel && sel.body != null ? sel.body >>> 0 : 0xFFFFFFFF;
+      f[36] = p.matrix && p.bodies && view.showMatrix !== false ? 1 : 0; f[37] = 0; f[38] = 0; f[39] = 0;
       this.pointMode = pointMode;
       if (rs !== this.lastRs) { this.lastRs = rs; f[4] = 0; }
       f[28] = rs; u[29] = this.highlight == null ? 0xFFFFFFFF : this.highlight;

@@ -34,7 +34,7 @@
   const RADIUS_K = 0.55;
   const FX = 10000, DEMS = 100000;
   const MN = 192;               // resolución del minimapa (MN × MN)
-  const NREG = 8;               // regiones vec4 por célula
+  const NREG = 9;               // regiones vec4 por célula (la 9.ª: uniones madre–hija)
   const GSUM_N = 16;            // u32 por genoma en el resumen para el ranking
 
   const WORLDS = {
@@ -112,6 +112,9 @@
     swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
     somaDivs: 0,          // divisiones que le quedan a una célula de soma recién nacida del germen (0 = el soma nunca se divide)
     somaAtSite: false,    // el soma sólo se divide si está a la profundidad que le toca según su función
+    bondTree: false,      // uniones madre–hija como resortes: la forma del organismo es su red de uniones
+    bondK: 0.6,           // fuerza de esos resortes
+    latForce: 0,          // (laboratorio) adhesión lateral fija para todos, en vez del gen 15
     divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
@@ -245,6 +248,7 @@ const ROUT: u32 = ${4 * L.MAX}u;
 const RACT: u32 = ${5 * L.MAX}u;
 const RID: u32 = ${6 * L.MAX}u;
 const RAUX: u32 = ${7 * L.MAX}u;
+const RBOND: u32 = ${8 * L.MAX}u;   // uniones: [madre, hija 1, hija 2, hija 3] como id + 1 (0 = vacía)
 const NBX: u32 = ${L.NBX}u;
 const NB: u32 = ${L.NB}u;
 const FW: u32 = ${L.FW}u;
@@ -338,6 +342,7 @@ struct Params {
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
   somaDivs: f32, somaAtSite: f32, divPolarity: f32, polForce: f32,
+  bondTree: f32, bondK: f32, latForce: f32, pad8: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -647,6 +652,16 @@ fn putPair(t: u32, ra: u32, rb: u32) {
   slots[t * 2u] = cells[RAUX + i];
   slots[t * 2u + 1u] = bitcast<vec4f>(metaB[i]);
 }
+@compute @workgroup_size(${WG}) fn gather4(@builtin(global_invocation_id) gid: vec3u) {
+  let t = gid.x;
+  if (t >= atomicLoad(&atom[CTRL + C_SORTN])) { return; }
+  slots[t * 2u] = cells[RBOND + lists[CKEY + t]];
+}
+@compute @workgroup_size(${WG}) fn put4(@builtin(global_invocation_id) gid: vec3u) {
+  let t = gid.x;
+  if (t >= atomicLoad(&atom[CTRL + C_SORTN])) { return; }
+  cells[RBOND + t] = slots[t * 2u];
+}
 @compute @workgroup_size(${WG}) fn put3(@builtin(global_invocation_id) gid: vec3u) {
   let t = gid.x;
   if (t >= MAXC) { return; }
@@ -828,6 +843,16 @@ fn thinkCell(i: u32, thinkNow: bool) {
   // (polForce ≠ 0: prueba de laboratorio con la misma polaridad para todos.)
   let polG = select(0.0, select(tanhs(gene(g, 14u)), P.polForce, P.polForce != 0.0), germMode && P.divPolarity > 0.5);
   let axI = vec2f(cos(body.w), sin(body.w));
+  // Uniones madre–hija (resortes): la red de uniones es la forma del organismo y se arma con reglas
+  // heredables. El gen 15 dice cuánto se pega a las vecinas con las que NO está unida: poco = formas
+  // abiertas (filamentos, ramas) sostenidas por las uniones; mucho = formas compactas.
+  let bondMode = bodyMode && germMode && P.bondTree > 0.5;
+  var bnd = select(vec4u(0u), bitcast<vec4u>(cells[RBOND + i]), bondMode);
+  let hasBnd = any(bnd != vec4u(0u));
+  var seenB = 0u;
+  var momV = vec2f(0.0);
+  var momSeen = false;
+  let latF = select(1.0, select(0.1 + 0.9 / (1.0 + exp(-2.0 * gene(g, 15u))), P.latForce, P.latForce > 0.0), bondMode);
   var forV = vec2f(0.0);
   var nN = 0.0;
   var nK = 0.0;
@@ -878,6 +903,19 @@ fn thinkCell(i: u32, thinkNow: bool) {
         let sameT = mate && germMode && fateJ == fate;
         let rr = (ri + RADIUS_K * sqrt(mj)) * select(1.0, 1.0 / (1.0 + 0.3 * P.typeCohesion * myCoh), sameT);
         let dist = sqrt(d2) + 1e-5;
+        var bonded = false;
+        if (hasBnd && mate) {
+          let idj = metaB[j].x + 1u;
+          for (var q = 0u; q < 4u; q++) {
+            if (bnd[q] == idj) {
+              bonded = true;
+              seenB = seenB | (1u << q);
+              if (q == 0u) { momV = d; momSeen = true; }
+            }
+          }
+          // El resorte sólo tira (al estirarse); al comprimirse ya empuja la repulsión.
+          if (bonded && dist > rr) { sep += d * (P.bondK * (dist - rr) / dist); }
+        }
         if (dist < rr) {
           // Dentro del mismo cuerpo, más rígidas: se tocan sin apilarse aunque la adhesión sea fuerte.
           let stiff = P.stiffness * select(1.0, 1.0 + P.mateStiffness * select(1.0 - P.hetSlide, 1.0, sameT || !germMode), mate && bodyMode);
@@ -901,7 +939,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
           // filamentos); con < 0, a las de los costados (láminas, formas compactas).
           let cA = dot(d, axI) / dist;
           let polF = max(0.15, 1.0 + polG * (2.0 * cA * cA - 1.0));
-          let a = mix(adh, sqrt(adh * nw.y), P.adhMutual) * hom * polF;
+          let a = mix(adh, sqrt(adh * nw.y), P.adhMutual) * hom * polF * select(latF, 1.0, bonded);
           if (a > 0.0) { sep += d * (a * P.adhesion * (dist - rr) / dist); }
         }
         if (dist < rr * 1.3 && mate) {
@@ -1043,13 +1081,17 @@ ${nnWGSL()}
     let tA = 0.5 * atan2(2.0 * kinT.z, kinT.x - kinT.y);
     let aniso = length(vec2f(kinT.x - kinT.y, 2.0 * kinT.z)) / (kinT.x + kinT.y + 1e-4);
     let out = -kinV / (length(kinV) + 1e-4);
-    let along = select(out, vec2f(cos(tA), sin(tA)), aniso > 0.3);
+    // Con una madre unida, el eje es la unión: con polaridad > 0 la célula mira hacia su madre y la hija
+    // nace del otro lado (la cadena crece por la punta); con < 0, de costado (ramas).
+    let mom = momV / (length(momV) + 1e-4);
+    let along = select(select(out, vec2f(cos(tA), sin(tA)), aniso > 0.3), mom, momSeen);
     let ax = select(vec2f(-along.y, along.x), along, pol > 0.0);
+    let signedAx = momSeen && pol > 0.0;
     var ta = atan2(ax.y, ax.x);
     // El eje no tiene sentido: se toma el extremo más cercano a donde ya mira la célula.
     var dth = ta - nth;
     dth = dth - 6.2831853 * floor((dth + 3.1415927) / 6.2831853);
-    if (abs(dth) > 1.5707963) { dth = dth - sign(dth) * 3.1415927; }
+    if (abs(dth) > 1.5707963 && !signedAx) { dth = dth - sign(dth) * 3.1415927; }
     nth = nth + dth * 0.35 * abs(pol);
   }
   nth = nth - 6.2831853 * floor(nth / 6.2831853);
@@ -1093,6 +1135,10 @@ ${nnWGSL()}
   cells[RACT + i] = vec4f(eA, eB, thrust, turn);
   // Una célula que se queda sola (sin nadie de su cuerpo cerca dos ticks seguidos) empieza el suyo.
   // Sólo si vio a todas sus vecinas (en zonas apiñadas el tope podría ocultar a las de su cuerpo).
+  if (bondMode && hasBnd && checked < maxN) {
+    for (var q = 0u; q < 4u; q++) { if ((seenB & (1u << q)) == 0u) { bnd[q] = 0u; } }
+    cells[RBOND + i] = bitcast<vec4f>(bnd);
+  }
   let alone = bodyMode && nK == 0.0 && aux.x == 0.0 && checked < maxN;
   let ownBody = select(aux.z, bitcast<f32>(mt.x), alone);
   // RAUX = [contactos con el propio cuerpo, ganas de soltar a la hija, cuerpo (bits), presión]
@@ -1284,6 +1330,16 @@ fn mutateGenome(src: u32, dst: u32) {
   // La hija hereda el trozo de la madre (o es su propio trozo si funda cuerpo) hasta el próximo recuento.
   atomicStore(&atom[CC + c], select(atomicLoad(&atom[CC + p]), c, bitcast<u32>(cb) != bitcast<u32>(pa.z)));
   cells[RID + c] = idFromGenome(cg);
+  // Uniones madre–hija: la hija queda unida a la madre (si no funda otro organismo) y la madre anota
+  // a la hija en un hueco libre (hasta 3 hijas unidas).
+  if (P.bondTree > 0.5 && P.bodies > 0.5 && P.germline > 0.5 && !newBody) {
+    cells[RBOND + c] = bitcast<vec4f>(vec4u(mt.x + 1u, 0u, 0u, 0u));
+    var pbn = bitcast<vec4u>(cells[RBOND + p]);
+    if (pbn.y == 0u) { pbn.y = nid + 1u; } else if (pbn.z == 0u) { pbn.z = nid + 1u; } else if (pbn.w == 0u) { pbn.w = nid + 1u; }
+    cells[RBOND + p] = bitcast<vec4f>(pbn);
+  } else {
+    cells[RBOND + c] = vec4f(0.0);
+  }
   let gen = ((mt.z & 0x03FFFFFFu) + 1u) & 0x03FFFFFFu;
   // Divisiones restantes: el soma nuevo que sale del germen recibe somaDivs; madre e hija de soma
   // gastan una cada una.
@@ -1438,6 +1494,7 @@ fn capacityAt(k: u32) -> f32 {
   cells[RACT + c] = vec4f(0.0);
   let nid = atomicAdd(&atom[CTRL + C_NEXTID], 1u);
   cells[RAUX + c] = vec4f(0.0, 0.0, bitcast<f32>(nid), auxW(0.0, 1.0));
+  cells[RBOND + c] = vec4f(0.0);
   atomicStore(&atom[CC + c], c);
   cells[RID + c] = idv;
   atomicAdd(&atom[GREF + g], 1u);
@@ -2020,7 +2077,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
   const COMPUTE_ENTRIES = [
     ['clearBins', WG], ['countCells', WG], ['scanBins', 256], ['scatterCells', WG], ['think', WG],
     ['orderInit', WG], ['gather0', WG], ['put0', WG], ['gather1', WG], ['put1', WG], ['gather2', WG], ['put2', WG],
-    ['gather3', WG], ['put3', WG], ['freeRebuild', WG], ['shareFood', WG], ['metabolism', WG],
+    ['gather3', WG], ['put3', WG], ['gather4', WG], ['put4', WG], ['freeRebuild', WG], ['shareFood', WG], ['metabolism', WG],
     ['births', WG], ['commit', 1], ['genomeGC', WG], ['foodInit', WG], ['foodUpdate', WG],
     ['foodCopy', WG], ['sigUpdate', WG], ['sigCopy', WG], ['allocGenome', 1], ['spawn', WG],
     ['spawnCommit', 1], ['killArea', WG], ['addFood', WG], ['clearStats', WG], ['stats', WG],
@@ -2084,7 +2141,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(120 * 4);
+      this.uData = new ArrayBuffer(124 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(36 * 4);
@@ -2118,7 +2175,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(120 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(124 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -2358,6 +2415,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
       f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = p.divPolarity ? 1 : 0; f[119] = p.polForce || 0;
+      f[120] = p.bondTree ? 1 : 0; f[121] = p.bondK == null ? 0.6 : p.bondK; f[122] = p.latForce || 0; f[123] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2374,7 +2432,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         this.dispatch(pass, 'countCells', L.MAX);
         this.dispatch(pass, 'scanBins', 256);
         this.dispatch(pass, 'scatterCells', L.MAX);
-        for (const n of ['orderInit', 'gather0', 'put0', 'gather1', 'put1', 'gather2', 'put2', 'gather3', 'put3', 'freeRebuild']) {
+        for (const n of ['orderInit', 'gather0', 'put0', 'gather1', 'put1', 'gather2', 'put2', 'gather4', 'put4', 'gather3', 'put3', 'freeRebuild']) {
           this.dispatch(pass, n, L.MAX);
         }
         this.reorders = (this.reorders || 0) + 1;
@@ -2424,6 +2482,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       for (let k = 8; k < 12; k++) g[k] = rand() * 2;
       for (let k = 12; k < 21; k++) g[k] = gauss() * 0.6;
       g[22] = gauss() * 0.8;   // gen 14: polaridad de división
+      g[23] = gauss() * 0.8;   // gen 15: adhesión a las vecinas no unidas (con uniones madre–hija)
       g[21] = gauss();   // tamaño adulto (ciclo de vida): 15 + 300·sigmoide(gen)
       const s1 = 1.3 / Math.sqrt(NI), s2 = 1.6 / Math.sqrt(NH);
       for (let k = 8 * HB; k < 8 * OV; k++) g[k] = gauss() * s1;

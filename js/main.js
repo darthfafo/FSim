@@ -64,6 +64,12 @@
       p: { resources: true, regions: true, barriers: 0.85, lightFlux: 0.25, detDecay: 0.0003, bite: 0.1, preyPref: true, cycleMin: 40, fertility: 0.6, patchPow: 2 },
     },
     {
+      id: 'orgregiones', label: 'Organismos en regiones', gpuOnly: true, view: 'trophic',
+      desc: 'Los organismos de «Organismos complejos» en el mundo de «Regiones», con barreras. Los organismos se alimentan de luz, nutrientes o restos y conviven con cazadoras; el mordisco es más suave (0,07) para que las cazadoras no arrasen. Color «Estrategia»: verde luz · azul nutrientes · ocre restos · rojo caza. Con «Tipos» se ven el germen y los tejidos.',
+      p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true, adultSpan: 3000, porosity: true, exposure: 0.8,
+           resources: true, regions: true, barriers: 0.85, lightFlux: 0.25, detDecay: 0.0003, bite: 0.07, preyPref: true, fertility: 0.6, patchPow: 2 },
+    },
+    {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
       desc: 'Organismos de hasta miles de células, con germen y tres tipos de soma que inventan sus funciones, tejidos ordenados y una porosidad que conviene o no según el ambiente. Ámbar: germen · azul: protección · verde: absorción · magenta: movimiento.',
       p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true, adultSpan: 3000, porosity: true, exposure: 0.8 },

@@ -154,4 +154,6 @@ rinde        = bite · (1/σ)^0,5 · coincidencia / normalización
 3. **Regiones.** Hecho (etapa 26 de la bitácora): cinco regiones con fronteras graduales; la
    diferencia de composición entre zonas se triplica. Barreras: hechas (etapa 27), como paredes
    con pasos en lugar de desierto; la divergencia genética entre regiones casi se duplica.
+   Organismos en regiones: hecho (etapa 28); los organismos se mantienen el triple que en el
+   ambiente simple, pero todavía sin una forma propia de cada región.
    Faltan barreras que suban y bajen con las estaciones, los trasplantes recíprocos y que las regiones premien formas distintas (porosidad) en «Organismos complejos».

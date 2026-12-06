@@ -814,7 +814,37 @@ Las generalistas muerden algo menos que antes y el mundo se llenaba más. Con mo
 
 ![Escenario «Regiones» con barreras, a los 3.600 ticks: cada compartimento con su propia comunidad](docs/bitacora/35-barreras.jpg)
 
-## 28. Lo que aprendimos: principios
+## 28. Organismos en regiones
+
+**La idea.** Hasta acá había dos líneas separadas. «Organismos complejos» tenía cuerpos de miles de células, pero un ambiente simple. «Nichos» y «Regiones» tenían la ecología (tres recursos, cazadoras con preferencias, regiones y barreras), pero sólo células sueltas. Ahora están juntas en un escenario nuevo, **«Organismos en regiones»**: los parámetros de «Organismos complejos» más recursos múltiples, regiones, barreras al 85 % y depredadoras con preferencias.
+
+**El motor no necesitó cambios**: las dos partes ya funcionaban juntas. Un detalle: la luz llega igual a todas las células del cuerpo, aunque estén rodeadas, mientras que los nutrientes y los restos sólo llegan bien a las expuestas. Por eso un organismo fotosintético no paga por tener interior.
+
+**Calibración del mordisco** (mundo 512, 60 especies, 8.000 ticks):
+- Con el 0,25 de «Organismos complejos», y también con 0,10, en la semilla 2 las cazadoras se quedaron con casi todo (1,1 estrategias efectivas).
+- Con 0,07 no pasó en ninguna semilla, y así quedó el escenario.
+
+**Resultado con mordisco 0,07.** El control es «Organismos complejos» con las mismas semillas. «En organismos» es la fracción de células en cuerpos de 30 o más:
+
+| Semilla | En organismos, control (4.000 / 8.000) | En organismos, en regiones (4.000 / 8.000) | Estrategias efectivas a 8.000 |
+|---|---|---|---|
+| 1 | 0,26 / 0,22 | 0,31 / 0,38 | 3,56 |
+| 2 | 0,32 / 0,08 | 0,28 / 0,47 | 3,33 |
+| 3 | 0,33 / 0,06 | 0,49 / 0,36 | 2,92 |
+| **Media** | 0,30 / **0,12** | 0,36 / **0,40** | **3,27** |
+
+**Lo que muestra:**
+- **Los organismos se mantienen mucho mejor en un mundo variado.** En el control se van deshaciendo y a los 8.000 ticks quedan en el 12 % de las células. Con regiones siguen en el 40 %, en las tres semillas.
+- **Conviven organismos con estrategias distintas:** fotosintéticos, consumidores de nutrientes, comedores de restos y cazadores, con 3,3 estrategias efectivas.
+- **El reparto por región es más débil que con células sueltas.** En las fumarolas dominan los organismos que comen nutrientes en dos de tres semillas (75–89 %), pero en las otras regiones la mezcla varía de semilla en semilla.
+- **La porosidad no sigue un patrón claro por región.**
+- **Una salvedad de la medida:** cada organismo se asigna a la región de una de sus células, y los cuerpos grandes cruzan fronteras.
+
+**Para verlo:** escenario «Organismos en regiones», con el color «Estrategia» (qué come cada cuerpo) o «Tipos» (germen y tejidos). Desde la consola, `FSimLab.orgRegionRun` da, por región, los organismos, su tamaño, su porosidad y su estrategia.
+
+![«Organismos en regiones» a los 4.000 ticks: 51 % de las células en organismos y 3,3 estrategias efectivas](docs/bitacora/36-organismos-regiones.jpg)
+
+## 29. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -838,7 +868,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 29. Trampas y errores
+## 30. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -859,10 +889,10 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 30. Estado actual y próximos pasos
+## 31. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
-- 13 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, más «Nichos» (tres recursos) y «Regiones» (con barreras);
+- 14 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, más «Nichos» (tres recursos), «Regiones» (con barreras) y «Organismos en regiones»;
 - organismos clonales que se reproducen con propágulos, línea germinal y tipos de soma con funciones que evolucionan;
 - un panel de datos, un minimapa, una interfaz para el celular y selección de organismos enteros con su composición;
 - un laboratorio para repetir cada experimento.
@@ -879,12 +909,14 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Con depredadoras que aprenden a buscar la presa común, ser raro protege: la firma rara gana y la común pierde en 8 de 9 comparaciones pareadas.
 - Con regiones (someras, fondo, fumarolas, arrecife, mar abierto), cada zona tiene su comunidad: la diferencia entre regiones se triplica (β 0,31 contra 0,11) y hay 3,2 estrategias efectivas.
 - Con barreras entre regiones, los genomas divergen casi el doble entre zonas (F_ST 0,055 → 0,094, 3 de 3 semillas).
+- Organismos multicelulares y ecología juntos: en un mundo con regiones, los organismos se mantienen en el 40 % de las células, contra el 12 % del ambiente simple, y conviven 3,3 estrategias.
 
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo** (esbozadas en [docs/esbozo-mundo.md](docs/esbozo-mundo.md)):
 - que aparezcan cazadoras especialistas (hoy todas evolucionan a generalistas) y probar la toxicidad de las presas (aposematismo);
 - adaptación local medida con trasplantes recíprocos entre regiones, y barreras que suban y bajen con las estaciones (migración ocasional);
+- que cada región premie una forma de organismo (porosidad, tamaño, tipos de soma): hoy los organismos conviven en las regiones, pero sin una forma propia de cada una;
 - anoikis: que el soma que se despega de su organismo muera, como en los tejidos reales (eliminaría los «túneles»);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);

@@ -308,7 +308,7 @@
       }
       typeHist[nT]++; typeSum += nT; typeOrgs++;
       if (nT >= 3) inTri += mem.length;
-      morph.push({ g: s.meta[alive[mem[0]] * 4 + 3] - 1, n: mem.length, elong, rim: nBord / mem.length, r90, fill: Math.min(1.5, ar * 0.9 / Math.max(r90 * r90, 1)) });
+      morph.push({ g: s.meta[alive[mem[0]] * 4 + 3] - 1, n: mem.length, x: X[mem[0]], y: Y[mem[0]], elong, rim: nBord / mem.length, r90, fill: Math.min(1.5, ar * 0.9 / Math.max(r90 * r90, 1)) });
       // Línea germinal con forma de célula: borde de soma («membrana») y centro de germen («núcleo»).
       if (nBord >= 5 && nC >= 5 && sB + sI > 0) {
         const fb = sB / nBord, fc = sC / nC;
@@ -817,6 +817,50 @@
     return rows;
   }
 
-  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, preyStats, preyRun, rareTest, regionStats, regionRun, lineageStats, barrierRun, FEATS, results: [], status: '' };
+  // ── Organismos en regiones ─────────────────────────────────────────────────
+  // Por región: células, fracción en organismos (≥ 30 células), cantidad y tamaño medio de los
+  // organismos, porosidad media y estrategia principal de las células en organismos.
+  async function orgRegionStats(e) {
+    const s = await snapshot(e), dom = await readRegions(e), GV = s.GV, FW = e.L.FW, fr = e.p.foodRes;
+    const a = analyze(s, { keepMorph: true });
+    const R = REGIONS.map(() => ({ cells: 0, inOrg: 0, orgs: 0, por: 0, strat: [0, 0, 0, 0] }));
+    const reg = (x, y) => dom[Math.min(FW - 1, (y / fr) | 0) * FW + Math.min(FW - 1, (x / fr) | 0)];
+    for (let i = 0; i < s.MAX; i++) if (s.meta[i * 4 + 3]) R[reg(s.A[i * 4], s.A[i * 4 + 1])].cells++;
+    for (const m of a.morph || []) {
+      const r = R[reg(m.x, m.y)], b = m.g * GV * 8;
+      r.orgs++; r.inOrg += m.n; r.por += m.por * m.n;
+      let k = 3;
+      if (f16(s.genomes[b + 1]) < 0.4) {
+        const w = [24, 25, 26].map(j => Math.max(f16(s.genomes[b + j]), 0) + 0.02);
+        k = w[0] >= w[1] && w[0] >= w[2] ? 0 : w[1] >= w[2] ? 1 : 2;
+      }
+      r.strat[k] += m.n;
+    }
+    return {
+      tick: s.tick, n: a.n, fOrg: a.fOrg, orgs: a.orgs, nMorph: a.nMorph,
+      regions: REGIONS.map((name, j) => {
+        const r = R[j];
+        return `${name}: ${r.cells} cél., ${Math.round(100 * r.inOrg / Math.max(r.cells, 1))} % en ${r.orgs} org. (media ${r.orgs ? Math.round(r.inOrg / r.orgs) : 0}), poros. ${r.inOrg ? (r.por / r.inOrg).toFixed(2) : '—'}, ${STRATS.map((k, q) => `${k} ${Math.round(100 * r.strat[q] / Math.max(r.inOrg, 1))}`).join(' ')}`;
+      }),
+      raw: R,
+    };
+  }
+  async function orgRegionRun(cfg, opt) {
+    opt = Object.assign({ seed: 1, size: 512, ticks: 8000, every: 4000, founders: 60 }, opt);
+    const A = root.FSimApp, e = A.engine;
+    A.state.running = false;
+    while (e.inFlight) await e.device.queue.onSubmittedWorkDone();
+    if (e.p.worldSize !== opt.size) await e.configure(opt.size);
+    e.p = Object.assign({}, root.FSimGPU.GPU_DEFAULTS, { worldSize: opt.size, founders: opt.founders }, opt.cellsPerFounder ? { cellsPerFounder: opt.cellsPerFounder } : {}, cfg);
+    A.reset(opt.seed);
+    const rows = [];
+    for (let t = 0; t < opt.ticks; t += opt.every) {
+      await e.runTicks(Math.min(opt.every, opt.ticks - t), 32);
+      rows.push(Object.assign(await orgRegionStats(e), { niche: niche(await snapshot(e)) }));
+    }
+    return rows;
+  }
+
+  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, preyStats, preyRun, rareTest, regionStats, regionRun, lineageStats, barrierRun, orgRegionStats, orgRegionRun, FEATS, results: [], status: '' };
   root.FSimLab = lab;
 })(window);

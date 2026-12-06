@@ -59,6 +59,11 @@
       p: { resources: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.1, preyPref: true, cycleMin: 40, fertility: 0.6, patchPow: 4 },
     },
     {
+      id: 'regiones', label: 'Regiones', gpuOnly: true, view: 'trophic',
+      desc: 'Como «Nichos», pero el mundo tiene regiones: aguas someras (ámbar, mucha luz), fondo profundo (azul, sin luz, caen restos), fumarolas (rojo, muchos nutrientes y agua tóxica), arrecife (violeta, refugio de las cazadoras) y mar abierto (verde agua, pobre, moverse cuesta menos). Cada región favorece una estrategia distinta.',
+      p: { resources: true, regions: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.1, preyPref: true, cycleMin: 40, fertility: 0.6, patchPow: 2 },
+    },
+    {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
       desc: 'Organismos de hasta miles de células, con germen y tres tipos de soma que inventan sus funciones, tejidos ordenados y una porosidad que conviene o no según el ambiente. Ámbar: germen · azul: protección · verde: absorción · magenta: movimiento.',
       p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true, adultSpan: 3000, porosity: true, exposure: 0.8 },
@@ -281,6 +286,7 @@
     if ('porosity' in engine.p) $('porosity').checked = !!engine.p.porosity;
     if ('resources' in engine.p) $('resources').checked = !!engine.p.resources;
     if ('preyPref' in engine.p) $('preyPref').checked = !!engine.p.preyPref;
+    if ('regions' in engine.p) $('regions').checked = !!engine.p.regions;
     $('speedOut').textContent = `${$('speed').value} pasos/frame`;
     state.stepsPerFrame = +$('speed').value;
   }
@@ -310,6 +316,7 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  $('regions').addEventListener('change', e => { if (engine && 'regions' in engine.p) engine.p.regions = e.target.checked; });
   $('preyPref').addEventListener('change', e => { if (engine && 'preyPref' in engine.p) engine.p.preyPref = e.target.checked; });
   $('resources').addEventListener('change', e => { if (engine && 'resources' in engine.p) engine.p.resources = e.target.checked; });
   bindRange('lightFlux', 'lightFlux', v => (v === 0 ? 'sin luz' : v.toFixed(2)), v => { engine.p.lightFlux = v; });

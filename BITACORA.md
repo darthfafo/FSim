@@ -740,7 +740,48 @@ Las generalistas muerden algo menos que antes y el mundo se llenaba más. Con mo
 
 ![Escenario «Nichos» con el color «Firma» a los 3.500 ticks: manchas de presas con firmas distintas; las cazadoras, pálidas, del tono que buscan. Panel: 8,1 firmas efectivas y 63 % de solapamiento](docs/bitacora/33-firmas.jpg)
 
-## 26. Lo que aprendimos: principios
+## 26. Un mundo con regiones
+
+**La idea.** Hasta acá el mundo cambiaba en *cuánto* alimento había. Faltaba que cambiara *qué conviene hacer*. Ahora cada casilla pertenece, en distinta medida, a una de cinco regiones (casilla «Regiones», escenario «Regiones»):
+
+| Región | Luz | Nutrientes | Otros |
+|---|---|---|---|
+| Aguas someras | ×1,3 | ×0,6 | — |
+| Fondo profundo | nada | ×0,25 | caen restos desde arriba («nieve marina») |
+| Fumarolas | nada | ×3,5 | agua tóxica: cuesta 0,004 de energía por tick |
+| Arrecife | ×0,7 | ×1 | refugio: morder rinde un 60 % menos |
+| Mar abierto | ×0,3 | ×0,45 | moverse cuesta la mitad |
+
+**El mapa** sale de la semilla, con un sorteo aparte para no cambiar las fundadoras:
+- Las fumarolas son manchas gaussianas.
+- Las otras cuatro regiones se reparten con ondas lentas (periódicas, porque el mundo es un toro) y un softmax. Así las fronteras son graduales: hay **ecotonos**.
+- Se guarda como 4 planos de pesos junto a los campos de nutrientes.
+- El fondo de la vista lo muestra con un tinte por región, y el inspector dice en qué región está cada célula.
+
+**El primer ajuste.** Con fronteras muy suaves y fumarolas chicas (1 % del área), a los 8.000 ticks la luz dominaba en todas partes, incluso en el fondo: una casilla «de fondo» todavía recibía luz de la vecina. Ajustes:
+- fronteras más nítidas (softmax ×14 en lugar de ×6);
+- fumarolas más grandes (3 % del área);
+- menos luz fuera de las someras.
+
+**Resultado** (mundo 512, 60 especies × 15, 8.000 ticks). El control es el mismo mapa, medido sin que las regiones tengan efecto. β es la diferencia media de composición de estrategias entre regiones (distancia de variación total: 0 = iguales, 1 = nada en común):
+
+| | β | Estrategias efectivas | Ocupación |
+|---|---|---|---|
+| **Regiones con efecto** | 0,24 · 0,37 · 0,33 (media **0,31**) | 3,07 · 3,27 · 3,13 (**3,16**) | 0,74 · 0,94 · 0,74 |
+| Control | 0,09 · 0,14 · 0,09 (0,11) | 2,07 · 2,93 · 2,80 (2,60) | 0,75 · 0,96 · 0,89 |
+
+**Lo que muestra:**
+- **Las regiones triplican la diferencia entre zonas** y suman más de media estrategia efectiva.
+- **En las fumarolas dominan las consumidoras de nutrientes** en las tres semillas (55–79 %).
+- **En las someras, las fotosintéticas** son la estrategia más común en dos de tres semillas (55–56 %). En la otra ganan las cazadoras (62 %).
+- **Las descomponedoras están más en el fondo que en otras regiones**, pero siguen siendo pocas (4–13 %).
+- **Fuente y sumidero.** Hay células de luz en el borde del fondo (peso de fondo 0,74): llegan desde las someras, tienen menos energía (0,36 contra 0,44) y casi no se dividen. Son el 6 % de las fotosintéticas.
+
+**Para verlo:** escenario «Regiones» con el color «Estrategia». Desde la consola, `FSimLab.regionRun` da la composición de cada región.
+
+![Escenario «Regiones» a los 4.000 ticks: un mosaico de estrategias por zonas; 3,1 estrategias efectivas](docs/bitacora/34-regiones.jpg)
+
+## 27. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -757,12 +798,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Atractores de redes de regulación (Kauffman) | Cada tipo celular es un estado estable de la misma red | La memoria recurrente lo permite; el color «Estado» lo muestra |
 | Superficie y volumen; adaptación local | La forma decide cuánto intercambia un organismo con el medio, y la mejor forma depende del ambiente | **Sí, con prueba de competencia.** El tejido denso gana sin exposición (defensa) y el poroso con exposición (alimentación), en 5 de 5 semillas |
 | Exclusión competitiva y partición de nichos (Gause, Hutchinson) | Con un solo recurso gana una sola especie; con varios recursos y un compromiso entre ellos, conviven especialistas | **Sí.** Con luz, nutrientes y restos conviven 2,2–3,4 estrategias efectivas, cada una en su franja |
+| Heterogeneidad ambiental y diversidad β (Whittaker) | Ambientes distintos sostienen comunidades distintas | **Sí.** Con regiones, la composición difiere el triple entre zonas (β 0,31 contra 0,11) |
 | Imagen de búsqueda y cambio de presa (Tinbergen, Murdoch) | Los depredadores aprenden a buscar la presa común; ser raro protege | **Sí, si la imagen se aprende.** Heredada no hace nada; aprendida, la firma rara gana y la común pierde (8 de 9 comparaciones) |
 | Anoikis | Una célula que se despega de su tejido se suicida | **No está.** Por eso aparecen los «túneles» de soma huérfano |
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 27. Trampas y errores
+## 28. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -782,10 +824,10 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 28. Estado actual y próximos pasos
+## 29. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
-- 12 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, y «Nichos», con tres recursos;
+- 13 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, más «Nichos» (tres recursos) y «Regiones»;
 - organismos clonales que se reproducen con propágulos, línea germinal y tipos de soma con funciones que evolucionan;
 - un panel de datos, un minimapa, una interfaz para el celular y selección de organismos enteros con su composición;
 - un laboratorio para repetir cada experimento.
@@ -800,12 +842,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Un arranque con menos células da más espacio al principio. Lo que importa es mantener muchas especies: 160 especies de 15 células llenan el mundo hacia los ~1000 ticks (antes ~750), con más linajes conviviendo y casi la misma multicelularidad. En cambio, 40 especies de 30 células llenan el mundo más tarde pero pierden los organismos complejos, porque con pocos genomas al azar es raro que alguno sepa formarlos.
 - Con tres recursos (luz con sombra, nutrientes y restos) y genes de estrategia conviven fotosintéticas, consumidoras, descomponedoras y cazadoras, cada una en su franja. Con un ciclo celular mínimo y menos fertilidad, el mundo ya no se satura (ocupación de 0,43 a 0,64).
 - Con depredadoras que aprenden a buscar la presa común, ser raro protege: la firma rara gana y la común pierde en 8 de 9 comparaciones pareadas.
+- Con regiones (someras, fondo, fumarolas, arrecife, mar abierto), cada zona tiene su comunidad: la diferencia entre regiones se triplica (β 0,31 contra 0,11) y hay 3,2 estrategias efectivas.
 
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo** (esbozadas en [docs/esbozo-mundo.md](docs/esbozo-mundo.md)):
 - que aparezcan cazadoras especialistas (hoy todas evolucionan a generalistas) y probar la toxicidad de las presas (aposematismo);
-- un mundo con regiones distintas, donde lo denso y lo poroso, y cada estrategia, se repartan el espacio;
+- adaptación local medida con trasplantes recíprocos entre regiones, y barreras entre ellas para ver si los linajes divergen;
 - anoikis: que el soma que se despega de su organismo muera, como en los tejidos reales (eliminaría los «túneles»);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
@@ -828,4 +871,7 @@ await FSimLab.compete(cfg, bases, { seed: 3, gene: 15 });   // fracción porosa 
 // Nichos: estrategias, franja donde vive cada una y ocupación, cada 4000 ticks (resultados en FSimLab.nres).
 const N = { resources: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.08, cycleMin: 40, fertility: 0.6, patchPow: 4 };
 FSimLab.nicheBatch([['nichos', N], ['sin frenos', { ...N, bite: 0.15, cycleMin: 0, fertility: 1, patchPow: 2 }]], { ticks: 8000, seed: 2 });
+
+// Regiones: composición de estrategias por región y β, cada 4000 ticks.
+await FSimLab.regionRun({ ...N, bite: 0.1, preyPref: true, regions: true, patchPow: 2 }, { seed: 2 });
 ```

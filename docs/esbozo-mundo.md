@@ -151,5 +151,6 @@ rinde        = bite · (1/σ)^0,5 · coincidencia / normalización
 1. **Mundo sin saturar.** Hecho: el escenario «Nichos» queda con una ocupación de 0,43 a 0,64.
 2. **Depredadores con preferencias.** Hecho, con la imagen de búsqueda aprendida: ser raro da
    ventaja. Falta que aparezcan especialistas y probar la toxicidad (aposematismo).
-3. **Regiones.** Es más trabajo (el mapa, los modificadores y la vista), pero junta todo: cada
-   región premia una estrategia, una forma y una defensa distintas.
+3. **Regiones.** Hecho (etapa 26 de la bitácora): cinco regiones con fronteras graduales; la
+   diferencia de composición entre zonas se triplica. Faltan las barreras, los trasplantes
+   recíprocos y que las regiones premien formas distintas (porosidad) en «Organismos complejos».

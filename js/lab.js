@@ -698,6 +698,74 @@
     return rows;
   }
 
-  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, preyStats, preyRun, rareTest, FEATS, results: [], status: '' };
+  // ── Regiones ──────────────────────────────────────────────────────────────
+  // Composición de estrategias en cada región (región dominante de la casilla de cada célula) y
+  // diferencia entre regiones: media de la distancia de variación total entre sus composiciones
+  // (0 = todas iguales, 1 = sin nada en común).
+  const REGIONS = ['abierto', 'someras', 'fondo', 'fumarolas', 'arrecife'];
+  async function readRegions(e) {
+    const L = e.L, dev = e.device;
+    while (e.inFlight) await dev.queue.onSubmittedWorkDone();
+    const rb = dev.createBuffer({ size: 4 * L.FN * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const enc = dev.createCommandEncoder();
+    enc.copyBufferToBuffer(e.buffers.field, L.REGW * 4, rb, 0, 4 * L.FN * 4);
+    dev.queue.submit([enc.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const w = new Float32Array(rb.getMappedRange().slice(0));
+    rb.unmap(); rb.destroy();
+    const dom = new Uint8Array(L.FN);
+    for (let k = 0; k < L.FN; k++) {
+      const v = [Math.max(0, 1 - w[k] - w[L.FN + k] - w[2 * L.FN + k] - w[3 * L.FN + k]), w[k], w[L.FN + k], w[2 * L.FN + k], w[3 * L.FN + k]];
+      let r = 0; for (let j = 1; j < 5; j++) if (v[j] > v[r]) r = j;
+      dom[k] = r;
+    }
+    return dom;
+  }
+  async function regionStats(e) {
+    const s = await snapshot(e), dom = await readRegions(e), GV = s.GV, FW = e.L.FW, fr = e.p.foodRes;
+    const comp = REGIONS.map(() => [0, 0, 0, 0]), area = [0, 0, 0, 0, 0];
+    for (const r of dom) area[r]++;
+    for (let i = 0; i < s.MAX; i++) {
+      const gw = s.meta[i * 4 + 3];
+      if (!gw) continue;
+      const b = (gw - 1) * GV * 8;
+      let k = 3;
+      if (f16(s.genomes[b + 1]) < 0.4) {
+        const w = [24, 25, 26].map(j => Math.max(f16(s.genomes[b + j]), 0) + 0.02);
+        k = w[0] >= w[1] && w[0] >= w[2] ? 0 : w[1] >= w[2] ? 1 : 2;
+      }
+      const x = Math.min(FW - 1, (s.A[i * 4] / fr) | 0), y = Math.min(FW - 1, (s.A[i * 4 + 1] / fr) | 0);
+      comp[dom[y * FW + x]][k]++;
+    }
+    const tot = comp.map(c => c.reduce((a, b) => a + b, 0));
+    const frac = comp.map((c, r) => c.map(v => v / Math.max(tot[r], 1)));
+    let tv = 0, np = 0;
+    for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) {
+      if (tot[a] < 50 || tot[b] < 50) continue;
+      tv += 0.5 * frac[a].reduce((acc, v, j) => acc + Math.abs(v - frac[b][j]), 0); np++;
+    }
+    const totalArea = area.reduce((a, b) => a + b, 0);
+    return {
+      tick: s.tick, beta: np ? +(tv / np).toFixed(2) : null,
+      regions: REGIONS.map((name, r) => `${name} (${Math.round(100 * area[r] / totalArea)} % del área, ${tot[r]} cél.): ${STRATS.map((k, j) => `${k} ${Math.round(100 * frac[r][j])}`).join(' ')}`),
+    };
+  }
+  async function regionRun(cfg, opt) {
+    opt = Object.assign({ seed: 1, size: 512, ticks: 8000, every: 4000, founders: 60, cellsPerFounder: 15 }, opt);
+    const A = root.FSimApp, e = A.engine;
+    A.state.running = false;
+    while (e.inFlight) await e.device.queue.onSubmittedWorkDone();
+    if (e.p.worldSize !== opt.size) await e.configure(opt.size);
+    e.p = Object.assign({}, root.FSimGPU.GPU_DEFAULTS, { worldSize: opt.size, founders: opt.founders, cellsPerFounder: opt.cellsPerFounder }, cfg);
+    A.reset(opt.seed);
+    const rows = [];
+    for (let t = 0; t < opt.ticks; t += opt.every) {
+      await e.runTicks(Math.min(opt.every, opt.ticks - t), 32);
+      rows.push(Object.assign(await regionStats(e), { niche: niche(await snapshot(e)) }));
+    }
+    return rows;
+  }
+
+  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, preyStats, preyRun, rareTest, regionStats, regionRun, FEATS, results: [], status: '' };
   root.FSimLab = lab;
 })(window);

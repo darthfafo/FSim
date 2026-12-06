@@ -127,6 +127,7 @@
     tradeoff: 2,          // compromiso entre estrategias: rendimiento = reparto^k (k > 1: especializarse rinde)
     learnRate: 0.05,      // cuánto se corre la imagen de búsqueda hacia lo que muerde, por evaluación de la red
     prefPow: 0.5,         // compromiso especialista/generalista: altura de la campana = (0,2/σ)^k
+    regions: false,       // mundo con regiones: someras, fondo, fumarolas, arrecife y mar abierto (mapa con la semilla)
     preyPref: false,      // depredadoras con preferencias: firma (gen 19), imagen de búsqueda (20) y especificidad (21)
     cycleMin: 0,          // ciclo celular: ticks mínimos entre dos divisiones de una célula (0 = sin mínimo)
     divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
@@ -170,6 +171,8 @@
 
   const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5, celltype: 6, trophic: 7, signature: 8 };
   const CELL_TYPES = ['germen', 'soma · coraza (menos daño)', 'soma · absorbente (más nutrientes)', 'soma · motora (más velocidad)'];
+
+  const REGION_NAMES = ['mar abierto', 'aguas someras', 'fondo profundo', 'fumarolas', 'arrecife'];
 
   // Reparto de la estrategia de alimentación en palabras: «luz 70 % · nutrientes 20 % · restos 10 %».
   function strategyText(ta) {
@@ -233,7 +236,9 @@
     // field (f32)
     L.FOOD = 0; L.FTMP = FN; L.SHR = 2 * FN; L.SIG = 3 * FN; L.STMP = L.SIG + 2 * SN;
     // recursos múltiples: parte de luz recibida, restos (y su copia) y parte de restos recibida
-    L.LSHR = L.STMP + 2 * SN; L.DET = L.LSHR + FN; L.DTMP = L.DET + FN; L.DSHR = L.DTMP + FN; L.FIELD_N = L.DSHR + FN;
+    L.LSHR = L.STMP + 2 * SN; L.DET = L.LSHR + FN; L.DTMP = L.DET + FN; L.DSHR = L.DTMP + FN;
+    // regiones: 4 planos de pesos [someras, fondo, fumarolas, arrecife]; mar abierto = 1 − suma
+    L.REGW = L.DSHR + FN; L.FIELD_N = L.REGW + 4 * FN;
     // out (u32)
     L.SAMP = 0; L.INSP = SAMPLE_N * TS; L.GSUM = L.INSP + INSP_N; L.OUT_N = L.GSUM + GMAX * GSUM_N;
     return L;
@@ -312,6 +317,7 @@ const LSHR: u32 = ${L.LSHR}u;
 const DET: u32 = ${L.DET}u;
 const DTMP: u32 = ${L.DTMP}u;
 const DSHR: u32 = ${L.DSHR}u;
+const REGW: u32 = ${L.REGW}u;
 const DEML: u32 = ${L.DEML}u;
 const DEMD: u32 = ${L.DEMD}u;
 const DEPD: u32 = ${L.DEPD}u;
@@ -377,7 +383,7 @@ struct Params {
   adultSpan: f32, porosity: f32, porForce: f32, cycleMin: f32,
   resources: f32, lightFlux: f32, lightBands: f32, detDecay: f32,
   detFrac: f32, tradeoff: f32, detDiff: f32, detYield: f32,
-  preyPref: f32, prefPow: f32, learnRate: f32, ppad2: f32,
+  preyPref: f32, prefPow: f32, learnRate: f32, regions: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -994,6 +1000,8 @@ fn thinkCell(i: u32, thinkNow: bool) {
                 let gf = clamp(P.gape * gapeOf(aux.w) / ay.y, 0.0, 1.0);
                 bm *= gf * gf;
               }
+              // Arrecife: refugio, morder rinde menos entre sus recovecos.
+              if (P.regions > 0.5) { bm *= 1.0 - 0.6 * field[REGW + 3u * FN + foodIdx(pv.xy)]; }
               // Preferencias: la depredadora rinde según cuánto se parece la firma de la presa a su imagen de búsqueda.
               if (P.preyPref > 0.5) {
                 let wj = metaB[j].w;
@@ -1261,7 +1269,14 @@ ${nnWGSL()}
   }
   let isSoma = mfate != 0u;
   let thrift = select(1.0, 1.0 - 0.5 * P.somaBonus, isSoma);
-  e -= (P.cellCost + P.basal * m) * thrift + P.moveCost * m * dot(nb.zw, nb.zw) + st.w;
+  var moveC = P.moveCost;
+  if (P.regions > 0.5) {
+    // Fumarolas: el agua es tóxica (cuesta mantenerse). Mar abierto: moverse cuesta la mitad.
+    let rw = regionW(fi);
+    e -= 0.004 * rw.z;
+    moveC *= 1.0 - 0.5 * openW(rw);
+  }
+  e -= (P.cellCost + P.basal * m) * thrift + moveC * m * dot(nb.zw, nb.zw) + st.w;
   let reserve = 0.4 * m;
   // El soma deja de crecer al llegar a su masa de división: el excedente queda para repartir.
   if (e > reserve && !(isSoma && m >= idv.z)) {
@@ -1459,7 +1474,13 @@ fn capacityAt(k: u32) -> f32 {
   v = v * P.waveNorm * 2.2;
   let q = clamp(0.5 + 0.5 * v, 0.0, 1.0);
   let season = 1.0 + P.seasonAmp * sin(6.2831853 * t / P.seasonPeriod);
-  return P.foodCap * P.fertility * season * (0.04 + 0.96 * pow(q, P.patchPow));
+  var reg = 1.0;
+  if (P.regions > 0.5) {
+    // Nutrientes: altísimos en las fumarolas, escasos en el fondo y en mar abierto.
+    let w = regionW(k);
+    reg = 0.6 * w.x + 0.25 * w.y + 3.5 * w.z + 1.0 * w.w + 0.45 * openW(w);
+  }
+  return P.foodCap * P.fertility * season * reg * (0.04 + 0.96 * pow(q, P.patchPow));
 }
 
 @compute @workgroup_size(${WG}) fn foodInit(@builtin(global_invocation_id) gid: vec3u) {
@@ -1483,6 +1504,16 @@ fn capacityAt(k: u32) -> f32 {
   field[FTMP + k] = max(f, 0.0);
 }
 
+// Región dominante de una casilla: 0 mar abierto, 1 someras, 2 fondo, 3 fumarolas, 4 arrecife.
+fn regionOf(k: u32) -> u32 {
+  let w = regionW(k);
+  var best = openW(w); var r = 0u;
+  if (w.x > best) { best = w.x; r = 1u; }
+  if (w.y > best) { best = w.y; r = 2u; }
+  if (w.z > best) { best = w.z; r = 3u; }
+  if (w.w > best) { best = w.w; r = 4u; }
+  return r;
+}
 fn learnedImage(i: u32) -> f32 { return unpack2x16float(bitcast<u32>(cells[RSTATE + i].z)).y; }
 
 // Luz que llega a una casilla por tick: franja iluminada y franja oscura (aguas someras y profundas)
@@ -1492,6 +1523,11 @@ fn lightAt(k: u32) -> f32 {
   let y = (f32(k / FW) + 0.5) * FOODRES;
   let band = 0.5 + 0.5 * cos(6.2831853 * y / P.H);
   let season = 1.0 + P.seasonAmp * sin(6.2831853 * t / P.seasonPeriod);
+  if (P.regions > 0.5) {
+    // Con regiones: mucha luz en las someras, algo en el arrecife y el mar abierto, nada en el fondo ni en las fumarolas.
+    let w = regionW(k);
+    return P.lightFlux * season * (1.3 * w.x + 0.7 * w.w + 0.3 * openW(w));
+  }
   return P.lightFlux * season * (1.0 - P.lightBands + P.lightBands * band);
 }
 
@@ -1502,6 +1538,8 @@ fn lightAt(k: u32) -> f32 {
   let c = field[DET + k];
   var d = c + P.diffusion * P.detDiff * (lap(DET, FW, k) - c);
   d += f32(takeAtom(DEPD + k)) / FX;
+  // «Nieve marina»: en el fondo cae materia orgánica desde arriba.
+  if (P.regions > 0.5 && P.resources > 0.5) { d += 0.02 * P.fertility * field[REGW + FN + k]; }
   let rate = select(1.0, P.detDecay, P.resources > 0.5);
   let mineral = rate * max(d, 0.0);
   if (mineral > 0.0) { atomicAdd(&atom[DEP + k], u32(mineral * FX)); }
@@ -1912,6 +1950,7 @@ var<workgroup> wst: array<atomic<u32>, 128>;
   outb[INSP + 52u] = bitcast<u32>(signatureOf(mt.w - 1u));
   outb[INSP + 53u] = bitcast<u32>(unpack2x16float(bitcast<u32>(cells[RSTATE + idx].z)).y);
   outb[INSP + 54u] = bitcast<u32>(prefWidth(mt.w - 1u));
+  outb[INSP + 55u] = regionOf(foodIdx(pv.xy));
 }
 `;
   }
@@ -1938,6 +1977,11 @@ fn funcLevels(g: u32, t: u32, open: bool) -> vec3f {
   let w = max(vec3f(gene(g, b), gene(g, b + 1u), gene(g, b + 2u)), vec3f(0.0)) + vec3f(0.02);
   return pow(w / (w.x + w.y + w.z), vec3f(1.5));
 }
+// Regiones: pesos [someras, fondo, fumarolas, arrecife] de la casilla k; el mar abierto es 1 − suma.
+fn regionW(k: u32) -> vec4f {
+  return vec4f(field[REGW + k], field[REGW + FN + k], field[REGW + 2u * FN + k], field[REGW + 3u * FN + k]);
+}
+fn openW(w: vec4f) -> f32 { return max(1.0 - w.x - w.y - w.z - w.w, 0.0); }
 // Depredadoras con preferencias: firma química de superficie (gen 19), imagen de búsqueda (gen 20),
 // ambas como un ángulo de 0 a 1, y especificidad (gen 21) como el ancho σ de la preferencia.
 fn signatureOf(g: u32) -> f32 { return fract(0.5 * gene(g, 19u)); }
@@ -2058,7 +2102,7 @@ struct RP {
   cursorColor: vec4f,
   rs: f32, highlight: u32, texW: f32, texH: f32,
   bloom: f32, germ: f32, openF: f32, selBody: u32,
-  resources: f32, lightBands: f32, rpad0: f32, rpad1: f32,
+  resources: f32, lightBands: f32, regions: f32, rpad1: f32,
 };
 @group(0) @binding(0) var<uniform> R: RP;
 @group(0) @binding(1) var<storage, read> cells: array<vec4f>;
@@ -2228,8 +2272,16 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       // Restos (pardo) y franja iluminada (un velo cálido): las regiones del mundo.
       let dv = min(field[DET + fy * FW + fx] * R.foodScale * 2.0, 1.2);
       c += dv * vec3f(0.12, 0.07, 0.02);
-      let band = 0.5 + 0.5 * cos(6.2831853 * w.y / R.H);
-      c += (1.0 - R.lightBands + R.lightBands * band) * vec3f(0.035, 0.03, 0.008);
+      if (R.regions < 0.5) {
+        let band = 0.5 + 0.5 * cos(6.2831853 * w.y / R.H);
+        c += (1.0 - R.lightBands + R.lightBands * band) * vec3f(0.035, 0.03, 0.008);
+      }
+    }
+    if (R.regions > 0.5) {
+      // Tinte de cada región: someras ámbar, fondo azul noche, fumarolas rojo, arrecife violeta, mar abierto verde agua.
+      let rw = regionW(fy * FW + fx);
+      c += rw.x * vec3f(0.07, 0.055, 0.01) + rw.y * vec3f(0.0, 0.005, 0.05) + rw.z * vec3f(0.11, 0.025, 0.0)
+         + rw.w * vec3f(0.07, 0.0, 0.08) + openW(rw) * vec3f(0.0, 0.04, 0.045);
     }
   }
   if (R.showSig == 1u) {
@@ -2600,7 +2652,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[120] = p.adultSpan || 300; f[121] = p.porosity ? 1 : 0; f[122] = p.porForce || 0; f[123] = p.cycleMin || 0;
       f[124] = p.resources ? 1 : 0; f[125] = p.lightFlux ?? 0.25; f[126] = p.lightBands ?? 0.85; f[127] = p.detDecay ?? 0.0003;
       f[128] = p.detFrac ?? 0.85; f[129] = p.tradeoff || 2; f[130] = p.detDiff ?? 0.3; f[131] = p.detYield ?? 1;
-      f[132] = p.preyPref ? 1 : 0; f[133] = p.prefPow ?? 0.5; f[134] = p.learnRate ?? 0.05; f[135] = 0;
+      f[132] = p.preyPref ? 1 : 0; f[133] = p.prefPow ?? 0.5; f[134] = p.learnRate ?? 0.05; f[135] = p.regions ? 1 : 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2718,6 +2770,39 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       }
     }
 
+    // Mapa de regiones (con la semilla, sin tocar el sorteo de las fundadoras): fumarolas como manchas
+    // gaussianas chicas; el resto se reparte entre someras, fondo, arrecife y mar abierto con ondas
+    // lentas periódicas (el mundo es un toro) y un softmax, así las fronteras son graduales (ecotonos).
+    regionMap() {
+      const L = this.L, W = L.W, FW = L.FW, FN = L.FN, rand = mulberry32(((this.p.seed >>> 0) || 1) * 7919 + 13);
+      const waves = [0, 1, 2, 3].map(() => [0, 1, 2].map(() => {
+        let nx = 0, ny = 0;
+        while (nx === 0 && ny === 0) { nx = Math.floor(rand() * 5) - 2; ny = Math.floor(rand() * 5) - 2; }
+        return { kx: (2 * Math.PI * nx) / W, ky: (2 * Math.PI * ny) / W, ph: rand() * 2 * Math.PI, a: 0.6 + rand() * 0.6 };
+      }));
+      const bias = [0, 0, -0.25, 0.05];   // someras, fondo, arrecife (un poco más raro), mar abierto
+      const vents = Array.from({ length: Math.max(4, Math.round(6 * (W / 1024) ** 2)) }, () => [rand() * W, rand() * W]);
+      const vr = W / 24, out = new Float32Array(4 * FN);
+      for (let k = 0; k < FN; k++) {
+        const x = ((k % FW) + 0.5) * this.p.foodRes, y = (Math.floor(k / FW) + 0.5) * this.p.foodRes;
+        let vent = 0;
+        for (const [cx, cy] of vents) {
+          let dx = Math.abs(x - cx), dy = Math.abs(y - cy);
+          dx = Math.min(dx, W - dx); dy = Math.min(dy, W - dy);
+          vent += Math.exp(-(dx * dx + dy * dy) / (2 * vr * vr));
+        }
+        vent = Math.min(vent, 1);
+        const z = waves.map((ws, r) => 14 * (ws.reduce((a, w) => a + w.a * Math.cos(w.kx * x + w.ky * y + w.ph), 0) / 2.4 + bias[r]));
+        const mx = Math.max(...z), ez = z.map(v => Math.exp(v - mx)), se = ez.reduce((a, b) => a + b, 0);
+        const rest = 1 - vent;
+        out[k] = rest * ez[0] / se;            // someras
+        out[FN + k] = rest * ez[1] / se;       // fondo
+        out[2 * FN + k] = vent;                // fumarolas
+        out[3 * FN + k] = rest * ez[2] / se;   // arrecife (mar abierto = rest · ez[3]/se, implícito)
+      }
+      return out;
+    }
+
     reset(seed) {
       if (!this.ready) return;
       const dev = this.device, L = this.L, p = this.p, B = this.buffers;
@@ -2744,6 +2829,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const gfree = new Uint32Array(L.GMAX);
       for (let k = 0; k < L.GMAX; k++) gfree[k] = L.GMAX - 1 - k;
       dev.queue.writeBuffer(B.lists, L.GFREE * 4, gfree);
+      dev.queue.writeBuffer(B.field, L.REGW * 4, this.regionMap());
       const ctrl = new Uint32Array(12);
       ctrl[0] = L.MAX; ctrl[3] = 1; ctrl[8] = L.GMAX;
       dev.queue.writeBuffer(B.atom, L.CTRL * 4, ctrl);
@@ -2926,7 +3012,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         : cam.zoom < 2.5 ? Math.min(1, Math.max(0.5, 1100 / big)) : 1;
       f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = p.openFunctions ? 1 : 0;
       u[35] = sel && sel.body != null ? sel.body >>> 0 : 0xFFFFFFFF;
-      f[36] = p.resources ? 1 : 0; f[37] = p.lightBands ?? 0.85; f[38] = 0; f[39] = 0;
+      f[36] = p.resources ? 1 : 0; f[37] = p.lightBands ?? 0.85; f[38] = p.regions ? 1 : 0; f[39] = 0;
       this.pointMode = pointMode;
       if (rs !== this.lastRs) { this.lastRs = rs; f[4] = 0; }
       f[28] = rs; u[29] = this.highlight == null ? 0xFFFFFFFF : this.highlight;
@@ -3064,6 +3150,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           desc.strategy = { light: ta[0], nutrients: ta[1], detritus: ta[2] };
           desc.extra.push({ label: 'Estrategia', text: strategyText(ta) });
         }
+        if (this.p.regions) desc.extra.push({ label: 'Región', text: REGION_NAMES[u[55]] || '—' });
         if (this.p.preyPref) {
           desc.extra.push({ label: 'Firma', text: `${Math.round(f[52] * 100)} / 100` });
           if (f[17] >= 0.4) desc.extra.push({ label: 'Busca', text: `firma ${Math.round(f[53] * 100)} · ${f[54] < 0.15 ? 'especialista' : f[54] > 0.3 ? 'generalista' : 'intermedia'} (σ ${f[54].toFixed(2)})` });

@@ -534,7 +534,31 @@ En pantalla, sin embargo, aparecen grupos más grandes. Por ejemplo, un organism
 - Con la pared que confina, la cobertura bajó al 60–70 %, pero la forma forzada siguió igual: redondez 0,58 contra 0,57 y compacidad 0,87 contra 0,88.
 - En pantalla se ve el porqué de fondo: los organismos son chicos (unas 20 células de mediana) y viven poco, porque se los comen, se parten o se reproducen enseguida. Con 20 células no hay diferencia entre crecer por las puntas o parejo: todo es una manchita.
 
-**Conclusión de los tres intentos:** una forma necesita **tamaño y tiempo** para expresarse, y en este mundo los organismos no tienen ninguno de los dos. Antes de que la forma pueda evolucionar, hace falta una ecología con organismos grandes y longevos. Por ejemplo, que el tamaño proteja de verdad sin que las depredadoras desaparezcan, o recursos que premien crecer en vez de reproducirse pronto. El código de la matriz está en la rama `experimento-matriz`.
+**Conclusión de los tres intentos:** una forma necesita **tamaño y tiempo** para expresarse. El código de la matriz está en la rama `experimento-matriz`.
+
+**Organismos más grandes.** Primero medimos qué los limitaba:
+- **El tamaño adulto heredable** (gen 13) ya había evolucionado a unas 256 células, cerca del máximo posible de 360.
+- **Casi ninguno llegaba:** sólo el 1 % alcanzaba el 80 % de su tamaño adulto, y el 77 % de las muertes eran mordiscos.
+- **La mediana engañaba.** Daba 2 células porque contaba miles de pedacitos que quedan de los mordiscos, pero ya había unos 140 organismos de 100 células o más, con el 38 % de las células. En las pruebas de forma habíamos medido sobre todo organismos de 20 a 60 células.
+
+Las palancas ecológicas (refugio por tamaño más fuerte, más defensa en grupo, mordiscos más débiles, presas que rinden menos, más alimento) no cambiaron eso de forma clara.
+
+**Lo que sí funcionó: subir el techo.** El gen del tamaño adulto estaba amontonado contra su límite. Un parámetro nuevo, `adultSpan`, define hasta dónde puede evolucionar ese tamaño (semillas 1 y 7, 6000 ticks):
+
+| Techo del tamaño adulto | Tamaño típico (ponderado por célula) | Organismos de ≥ 500 | Células en ellos | El más grande |
+|---|---|---|---|---|
+| 360 (antes) | 106–133 | 1–6 | 1–3 % | 632–858 |
+| 1.260 | 502–575 | 27–48 | 28–39 % | ~1.800 |
+| **3.060** | **~990** | **40–51** | **45–47 %** | **3.700–4.450** |
+
+- La evolución tomó enseguida el margen nuevo: el tamaño adulto de los genomas subió a 900–1.700 células.
+- La fracción de células en organismos se mantuvo (68–82 %).
+- En pantalla aparecen organismos de miles de células, alargados y con brazos.
+- Quedó en 3.060 en «Organismos complejos», con el deslizador «Tamaño adulto máximo».
+
+**Y la forma, con organismos grandes:**
+- En los de 300 células o más, el gen de polaridad forzado a crecer por las puntas da más borde en las dos semillas (0,25 y 0,20 contra 0,17 y 0,18): organismos más lobulados.
+- Es la primera señal consistente del gen sobre la forma, pero modesta. El gen sigue apagado por defecto.
 
 Quedaron en el motor, apagados por defecto: el gen de polaridad (`divPolarity`), la exposición en la interfaz y la prueba `polForce` del laboratorio.
 
@@ -592,7 +616,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo:**
-- formas heredables: primero una ecología con organismos grandes y longevos (con unas 20 células de mediana y poca vida, ni el gen de polaridad, ni las uniones madre–hija, ni la matriz extracelular cambiaron la forma);
+- formas heredables ahora que hay organismos de miles de células: dejar evolucionar el gen de polaridad con el techo nuevo y ver si se separan linajes con formas distintas (forzado, ya da organismos más lobulados);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.

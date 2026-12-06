@@ -402,7 +402,7 @@
       const r = analyze(await snapshot(e), opt.metric);
       r.ms = Math.round(performance.now() - t0);
       rows.push(r);
-      if (lab.onRow) lab.onRow(r);
+      if (lab.onRow) await lab.onRow(r);
       if (lab.stop) break;
     }
     return rows;

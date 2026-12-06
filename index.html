@@ -138,6 +138,10 @@
             <input id="typeSorting" type="range" min="0" max="1.5" step="0.05" value="0">
           </div>
           <div class="field gpu-only" hidden>
+            <label for="adultSpan" title="Hasta qué tamaño puede evolucionar el tamaño adulto (heredable, gen 13). Con el techo bajo, el gen se amontona contra el límite y los organismos quedan en ~100 células; subiéndolo, evolucionan organismos de miles">Tamaño adulto máximo <output id="adultSpanOut"></output></label>
+            <input id="adultSpan" type="range" min="300" max="3000" step="100" value="300">
+          </div>
+          <div class="field gpu-only" hidden>
             <label for="exposure" title="Una célula rodeada por su propio organismo absorbe menos nutrientes: el borde come, el interior no. Las formas compactas se defienden mejor pero comen peor; las alargadas y ramificadas comen más pero son más mordibles">Exposición (el interior come menos) <output id="exposureOut"></output></label>
             <input id="exposure" type="range" min="0" max="0.9" step="0.05" value="0">
           </div>

@@ -112,6 +112,7 @@
     swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
     somaDivs: 0,          // divisiones que le quedan a una célula de soma recién nacida del germen (0 = el soma nunca se divide)
     somaAtSite: false,    // el soma sólo se divide si está a la profundidad que le toca según su función
+    adultSpan: 300,       // margen heredable del tamaño adulto: adulto = adultMin + adultSpan · sigmoide(gen 13)
     divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
@@ -338,6 +339,7 @@ struct Params {
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
   somaDivs: f32, somaAtSite: f32, divPolarity: f32, polForce: f32,
+  adultSpan: f32, pad9: f32, pad10: f32, pad11: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -1270,7 +1272,7 @@ fn mutateGenome(src: u32, dst: u32) {
   let psz = unpack2x16float(bitcast<u32>(pa.w)).y;
   // Ciclo de vida: un organismo que ya alcanzó su tamaño adulto (heredable, gen 13) no crece más;
   // las hijas de su germen se sueltan y fundan organismos nuevos (como los gonidios de Volvox).
-  let adult = P.adultMin + 300.0 / (1.0 + exp(-gene(pg, 13u)));
+  let adult = P.adultMin + P.adultSpan / (1.0 + exp(-gene(pg, 13u)));
   let grown = P.lifeCycle > 0.5 && P.germline > 0.5 && psz >= adult;
   // Con ciclo de vida, el organismo sólo se reproduce al ser adulto: la red ya no suelta hijas antes.
   let early = pd.x > 0.0 && !(P.lifeCycle > 0.5 && P.germline > 0.5);
@@ -1715,7 +1717,7 @@ var<workgroup> wst: array<atomic<u32>, 80>;
     outb[INSP + 35u + 3u * t] = bitcast<u32>(fl.y);
     outb[INSP + 36u + 3u * t] = bitcast<u32>(fl.z);
   }
-  outb[INSP + 46u] = bitcast<u32>(P.adultMin + 300.0 / (1.0 + exp(-gene(mt.w - 1u, 13u))));
+  outb[INSP + 46u] = bitcast<u32>(P.adultMin + P.adultSpan / (1.0 + exp(-gene(mt.w - 1u, 13u))));
   outb[INSP + 47u] = bitcast<u32>(tanhs(gene(mt.w - 1u, 14u)));
 }
 `;
@@ -2084,7 +2086,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(120 * 4);
+      this.uData = new ArrayBuffer(124 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(36 * 4);
@@ -2118,7 +2120,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(120 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(124 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -2358,6 +2360,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
       f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = p.divPolarity ? 1 : 0; f[119] = p.polForce || 0;
+      f[120] = p.adultSpan || 300; f[121] = 0; f[122] = 0; f[123] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 

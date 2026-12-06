@@ -354,6 +354,15 @@
     const mean = key => (morph.length ? +(morph.reduce((a, m) => a + m[key], 0) / morph.length).toFixed(2) : 0);
     // Gen 14 (polaridad: > 0 crece por las puntas, < 0 por el interior): reparto entre organismos y su forma.
     for (const m of morph) m.pol = s.genomes ? Math.tanh(f16(s.genomes[m.g * s.GV * 8 + 8 + 14])) : 0;
+    // Correlación entre el gen de polaridad y la forma, organismo por organismo.
+    const corrPol = key => {
+      const n = morph.length;
+      if (n < 8) return null;
+      const mx = morph.reduce((a, m) => a + m.pol, 0) / n, my = morph.reduce((a, m) => a + m[key], 0) / n;
+      let sxy = 0, sxx = 0, syy = 0;
+      for (const m of morph) { sxy += (m.pol - mx) * (m[key] - my); sxx += (m.pol - mx) ** 2; syy += (m[key] - my) ** 2; }
+      return sxx > 0 && syy > 0 ? +(sxy / Math.sqrt(sxx * syy)).toFixed(2) : null;
+    };
     const polGroup = (lo, hi) => { const a = morph.filter(m => m.pol >= lo && m.pol < hi); return a.length ? `${a.length}:${(a.reduce((x, m) => x + m.fill, 0) / a.length).toFixed(2)}` : '0'; };
     const inOrg = orgs.reduce((a, g) => a + g.n, 0);
     const inLayered = orgs.reduce((a, g) => a + (g.layered ? g.n : 0), 0);
@@ -380,6 +389,10 @@
       nMorph: morph.length, morphTypes: +Math.exp(Hm).toFixed(1), roundMean: mean('elong'), rimMean: mean('rim'),
       heritRound: herit('elong'), heritRim: herit('rim'), heritSize: herit('n'), fillMean: mean('fill'), heritFill: herit('fill'),
       polTips: polGroup(0.3, 2), polMid: polGroup(-0.3, 0.3), polInner: polGroup(-2, -0.3),
+      polRim: corrPol('rim'), polFill: corrPol('fill'), polRound: corrPol('elong'),
+      polMean: morph.length ? +(morph.reduce((x, m) => x + m.pol * m.n, 0) / morph.reduce((x, m) => x + m.n, 0)).toFixed(2) : null,
+      rimTips: (() => { const a = morph.filter(m => m.pol > 0.3); return a.length ? +(a.reduce((x, m) => x + m.rim, 0) / a.length).toFixed(2) : null; })(),
+      rimInner: (() => { const a = morph.filter(m => m.pol < -0.3); return a.length ? +(a.reduce((x, m) => x + m.rim, 0) / a.length).toFixed(2) : null; })(),
       morph: o.keepMorph ? morph : undefined,
       rings, nucRings: nucRings.length, fNucRings: +(n ? inNucRings / n : 0).toFixed(3),
       score: +(fOrg * Math.min(meanD, 4) + 2 * fLay + 2 * (n ? inNucRings / n : 0)).toFixed(3),

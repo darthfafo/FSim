@@ -560,6 +560,25 @@ Las palancas ecológicas (refugio por tamaño más fuerte, más defensa en grupo
 - En los de 300 células o más, el gen de polaridad forzado a crecer por las puntas da más borde en las dos semillas (0,25 y 0,20 contra 0,17 y 0,18): organismos más lobulados.
 - Es la primera señal consistente del gen sobre la forma, pero modesta. El gen sigue apagado por defecto.
 
+![Un organismo de 2.063 células que crece por el interior, con el techo de tamaño nuevo](docs/bitacora/29-organismo-grande.jpg)
+
+**¿Se separan linajes de formas distintas?** Dejamos el gen de polaridad libre para evolucionar, con el techo nuevo, en 3 semillas y 8000 ticks, midiendo sólo organismos de 300 células o más:
+
+| | Correlación gen–borde | Gen medio (ponderado por células) |
+|---|---|---|
+| Gen libre | +0,34 · +0,35 · +0,39 | — |
+| Control (gen sin efecto) | −0,21 · −0,26 · −0,47 | — |
+| Gen + exposición 0,5 | +0,23 · −0,01 · +0,02 | +0,23 · −0,24 · −0,19 |
+| Gen sin exposición | +0,49 · +0,39 · −0,23 | +0,38 · −0,32 · −0,11 |
+
+**Qué muestra:**
+- Hay **episodios de divergencia**. En la semilla 3, a los 4000 ticks, convivían 29 organismos grandes que crecen por las puntas (borde 0,41, lobulados) y 20 que crecen por el interior (borde 0,13, compactos), con una correlación gen–borde de 0,79.
+- **No son estables:** a los 8000 ticks los de las puntas habían desaparecido, y al repetir la corrida no volvieron a aparecer. El motor no es exactamente repetible, porque la GPU resuelve las operaciones simultáneas en distinto orden.
+- **El gen deriva al azar.** La exposición, que debería premiar comer por el borde, no inclina la balanza hacia ninguna forma.
+- **El control muestra correlaciones del mismo tamaño:** con pocos organismos grandes (de 11 a 87), los linajes arrastran diferencias de forma por otros motivos.
+
+**Conclusión:** con organismos grandes, el gen ya cambia la forma, pero ninguna forma da una ventaja que la selección pueda sostener. Para que se separen linajes de formas distintas, la forma tiene que pesar en la supervivencia o en la alimentación más que la deriva. Por ejemplo, depredadores que muerden más fácil a los organismos con mucho borde, o alimento repartido de manera que convenga estirarse para alcanzarlo.
+
 Quedaron en el motor, apagados por defecto: el gen de polaridad (`divPolarity`), la exposición en la interfaz y la prueba `polForce` del laboratorio.
 
 ## 23. Lo que aprendimos: principios
@@ -616,7 +635,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo:**
-- formas heredables ahora que hay organismos de miles de células: dejar evolucionar el gen de polaridad con el techo nuevo y ver si se separan linajes con formas distintas (forzado, ya da organismos más lobulados);
+- formas heredables: el gen de polaridad ya cambia la forma de los organismos grandes, pero falta que la forma dé ventajas reales (depredación según el borde, alimento disperso que premie estirarse) para que la selección separe linajes;
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.

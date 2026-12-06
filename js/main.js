@@ -513,8 +513,33 @@
     else if (state.tool === 'kill') engine.queueTool({ type: 'kill', x: pt.x, y: pt.y, r: ui.brush.kill });
   }
 
+  // Cámara con el teclado: flechas para moverla (mientras se mantienen apretadas) y + / − para el zoom.
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  state.keysHeld = new Set();
+  window.addEventListener('keyup', e => { state.keysHeld.delete(e.key); });
+  window.addEventListener('blur', () => state.keysHeld.clear());
+  function panWithKeys(dt) {
+    if (!engine || !state.keysHeld.size) return;
+    let dx = 0, dy = 0;
+    for (const k of state.keysHeld) { const a = ARROWS[k]; if (a) { dx += a[0]; dy += a[1]; } }
+    if (!dx && !dy) return;
+    if ($('follow').checked) setFollow(false);   // mover la cámara deja de seguir
+    const v = 520 * Math.min(dt, 0.05);          // píxeles de pantalla por segundo
+    engine.panBy(-dx * v, -dy * v);
+  }
+
   window.addEventListener('keydown', e => {
-    if (e.target.matches('input[type="number"], select')) return;
+    if (e.target.matches('input[type="number"], input[type="text"], select, textarea')) return;
+    // En deslizadores y opciones las flechas son suyas.
+    if (ARROWS[e.key]) {
+      if (e.target.matches('input')) return;
+      e.preventDefault(); state.keysHeld.add(e.key); return;
+    }
+    if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
+      const cv = $('world');
+      engine.zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, e.key === '+' || e.key === '=' ? 1.25 : 1 / 1.25);
+      return;
+    }
     if (e.code === 'Space') { e.preventDefault(); setRunning(!state.running); }
     else if (e.key === '.') { setRunning(false); state.stepOnce = true; }
     else if (e.key === 'r' || e.key === 'R') reset(+$('seed').value);
@@ -1007,6 +1032,8 @@
       // Red de seguridad: si el escenario cambió de tamaño y el observador no avisó, se reajusta.
       if (stage.clientWidth !== Math.round(state.stageW || 0) || stage.clientHeight !== Math.round(state.stageH || 0)) layout();
       applyBrush();
+      panWithKeys((now - (state.lastFrameT || now)) / 1000);
+      state.lastFrameT = now;
       followOrganism();
       let ticks = state.running ? state.stepsPerFrame : 0;
       if (state.stepOnce) { ticks = 1; state.stepOnce = false; }

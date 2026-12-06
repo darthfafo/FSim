@@ -1903,7 +1903,12 @@ fn cellColor(ii: u32, body: vec4f, idv: vec4f) -> vec3f {
   var c = colorOf(R.colorMode, R.germ > 0.5, R.openF > 0.5, ii, body, idv);
   if (R.highlight != NONE && metaB[ii].w - 1u != R.highlight) { c = vec3f(dot(c, vec3f(0.33))) * 0.05; }
   // Organismo seleccionado: el resto del mundo queda en penumbra y sin color.
-  if (R.selBody != NONE && bitcast<u32>(cells[RAUX + ii].z) != R.selBody) { c = vec3f(dot(c, vec3f(0.3))) * 0.22; }
+  // Organismo seleccionado: el resto queda atenuado y algo desaturado, pero con su color, para que
+  // se siga viendo el contexto (vecinos, depredadores, alimento); el organismo resalta un poco.
+  if (R.selBody != NONE) {
+    if (bitcast<u32>(cells[RAUX + ii].z) != R.selBody) { c = mix(vec3f(dot(c, vec3f(0.3))), c, 0.55) * 0.5; }
+    else { c = c * 1.2; }
+  }
   return c;
 }
 

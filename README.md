@@ -225,7 +225,8 @@ Página aparte en [conectoma/](conectoma/) ([js/conectoma.js](js/conectoma.js)).
 - **Zoom:** de lejos, cada célula es un punto luminoso (mezcla aditiva); de cerca, un disco opaco con membrana oscura y, si cabe, núcleo. Así un tejido apretado se ve como células y no como una mancha.
 - **Clic** con «Inspeccionar» (sin modo cuerpos): selecciona una célula (genoma, clones vivos, conducta actual). `F`: la cámara la sigue. Si muere, pasa a seguir a una de sus hijas.
 - **Sembrar / Nutrientes / Exterminar:** intervenciones sobre el mundo.
-- `Espacio` pausa · `.` paso a paso · `R` reiniciar · `O` ir a un organismo · `Esc` soltarlo.
+- `Espacio` pausa · `.` paso a paso · `R` reiniciar · `O` ir a un organismo · `Esc` soltarlo · **flechas** mover la cámara (mientras se mantienen; dejan de seguir) · `+` / `−` zoom.
+- **Siguiendo un organismo:** el resto del mundo queda atenuado pero con su color, para ver el contexto (vecinos, depredadores), y el organismo resalta un poco.
 
 ## Estructura
 

@@ -28,31 +28,31 @@
 
   // Escenarios: conjuntos de parámetros que empujan la evolución en direcciones distintas.
   const PRESETS = [
-    { id: 'equilibrado', label: 'Equilibrado', desc: 'Parámetros por defecto: competencia, depredación y estaciones moderadas.', p: {} },
-    { id: 'sopa', label: 'Sopa primordial', desc: 'Nutrientes abundantes y estables: poblaciones enormes y competencia por el espacio.', p: { fertility: 1.6, regen: 0.07, seasonAmp: 0.1 } },
-    { id: 'escasez', label: 'Escasez', desc: 'Poco alimento y estaciones duras: sobreviven las eficientes y las que cooperan.', p: { fertility: 0.55, regen: 0.03, seasonAmp: 0.6 } },
-    { id: 'islas', label: 'Archipiélago', desc: 'Islas fértiles separadas por desierto: linajes aislados que divergen (especiación).', p: { patchPow: 6, fertility: 1.4, regen: 0.06, patchDrift: 0.3 } },
-    { id: 'depredadores', label: 'Depredadores', desc: 'Morder rinde más y cuesta menos: carreras armamentísticas y ciclos fuertes.', p: { bite: 0.25, predYield: 0.85, attackCost: 0.0015 } },
-    { id: 'cooperacion', label: 'Cooperación', desc: 'Señales baratas, compartir eficiente y defensa en grupo fuerte: favorece cuerpos multicelulares.', p: { emitCost: 0.0005, emitRate: 0.12, shareRate: 0.1, groupDefense: 0.9, adhesion: 0.4 } },
-    { id: 'mutante', label: 'Mutación alta', desc: 'Mucha variación: evolución rápida pero inestable.', p: { mutation: 2.5 } },
+    { id: 'equilibrado', label: 'Equilibrado', desc: 'El punto de partida: comida, depredadores y estaciones moderadas.', p: {} },
+    { id: 'sopa', label: 'Sopa primordial', desc: 'Mucha comida y estable: poblaciones enormes que compiten por el espacio.', p: { fertility: 1.6, regen: 0.07, seasonAmp: 0.1 } },
+    { id: 'escasez', label: 'Escasez', desc: 'Poca comida y estaciones duras: sobreviven las eficientes y las que cooperan.', p: { fertility: 0.55, regen: 0.03, seasonAmp: 0.6 } },
+    { id: 'islas', label: 'Archipiélago', desc: 'Islas fértiles separadas por desierto: cada linaje evoluciona por su lado.', p: { patchPow: 6, fertility: 1.4, regen: 0.06, patchDrift: 0.3 } },
+    { id: 'depredadores', label: 'Depredadores', desc: 'Morder rinde más: carreras armamentistas y ciclos de auge y caída.', p: { bite: 0.25, predYield: 0.85, attackCost: 0.0015 } },
+    { id: 'cooperacion', label: 'Cooperación', desc: 'Compartir y defenderse en grupo sale barato: aparecen cuerpos multicelulares.', p: { emitCost: 0.0005, emitRate: 0.12, shareRate: 0.1, groupDefense: 0.9, adhesion: 0.4 } },
+    { id: 'mutante', label: 'Mutación alta', desc: 'Mucha mutación: evolución rápida e inestable.', p: { mutation: 2.5 } },
     {
       id: 'organismos', label: 'Organismos', gpuOnly: true, view: 'state',
-      desc: 'Cada célula suelta un poco de señal B, algo tóxica. Dentro de una colonia B marca el centro y el borde, y la red de cada clon responde distinto: aparecen cuerpos con núcleo y borde diferenciados. Se ven con el color «Estado» y con zoom.',
+      desc: 'Una señal química marca el centro y el borde de cada colonia y aparecen zonas, como en un embrión. Se ve mejor con el color «Estado».',
       p: { quorum: 0.015, sigTox: 0.001, adhesion: 0.6, groupDefense: 0.9, adhCost: 0.0015 },
     },
     {
       id: 'multicelulares', label: 'Multicelulares', gpuOnly: true, view: 'body',
-      desc: 'Modo cuerpos: cada organismo es un clon; sólo se pegan y comparten energía las células del mismo cuerpo, y la red decide si suelta a la hija para fundar otro. Las depredadoras sólo muerden de lleno organismos de hasta el doble que el suyo (hasta 100 células): ser grande protege y casi todas viven en organismos.',
+      desc: 'Cada organismo es un clon que se reproduce soltando propágulos; ser grande protege de los depredadores. Se ve mejor con el color «Cuerpo».',
       p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 100 },
     },
     {
       id: 'germinal', label: 'Línea germinal', gpuOnly: true, view: 'body',
-      desc: 'Como «Multicelulares», pero al dividirse la red decide si la hija es soma o germen. El soma no se divide, aguanta mejor los mordiscos, gasta menos y cede su excedente al cuerpo; quien funda un organismo es siempre germen. El germen se pega más al germen (adhesión diferencial) y se agrupa en el centro; los organismos distintos se mantienen separados por un borde. Germen con el color de su organismo, soma con el complementario: busca núcleos rodeados de un anillo de otro color.',
+      desc: 'Los organismos se reparten el trabajo: el germen se reproduce y el soma protege. Se ve mejor con el color «Cuerpo».',
       p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8 },
     },
     {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
-      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función: los tipos distintos se deslizan entre sí, los del mismo tipo se pegan más y las vecinas intercambian su sitio para quedar junto a su tipo. El soma puede dividirse hasta 4 veces, pero sólo en su sitio: crecen tejidos de un mismo tipo (organelas) y el soma queda hacia fuera. La porosidad del tejido es heredable: el interior come mejor si es poroso, pero el organismo se defiende peor; la selección elige según cuánto importe comer adentro (exposición) y cuánta depredación haya. Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
+      desc: 'Organismos de hasta miles de células, con germen y tres tipos de soma que inventan sus funciones, tejidos ordenados y una porosidad que conviene o no según el ambiente. Ámbar: germen · azul: protección · verde: absorción · magenta: movimiento.',
       p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true, adultSpan: 3000, porosity: true, exposure: 0.8 },
     },
   ];
@@ -212,6 +212,7 @@
     engine.reset(seed);
     charts.pop.clear(); charts.phase.clear(); charts.muller.clear(); charts.kymo.clear(); sparks.clear();
     charts.scatter.draw({ data: new Float32Array(0), count: 0, stride: 8 }, null);
+    clearEffects();
     Object.assign(state, { selectedId: 0, selBody: null, lastDesc: null, selDead: false, followNote: '', lastStats: null, prevStats: null, rates: null, genomes: null });
     renderOrgCard();
     setPinned(null);
@@ -312,9 +313,81 @@
   bindRange('somaBonus', 'somaBonus', v => `×${(1 - v).toFixed(2)} daño`, v => { engine.p.somaBonus = v; });
   bindRange('sigTox', 'sigTox', v => (v === 0 ? 'inocua' : (v * 1000).toFixed(1) + ' ‰'), v => { engine.p.sigTox = v; });
 
+  // ── Acciones con el entorno ──────────────────────────────────────────────
+  // Instantáneas (lluvia, meteorito, especie nueva) o temporales: cambian parámetros durante unos
+  // ticks y después los devuelven a su valor. Reiniciar o cambiar de escenario las cancela.
+  state.effects = new Map();
+  const EFFECTS = {
+    drought: { label: 'Sequía', ticks: 600, set: p => ({ regen: p.regen * 0.15, fertility: p.fertility * 0.5 }) },
+    radiation: { label: 'Radiación', ticks: 400, set: p => ({ mutation: p.mutation * 6 }) },
+    predators: { label: 'Depredadores voraces', ticks: 600, set: p => ({ bite: Math.min(p.bite * 2, 0.6), predYield: Math.min((p.predYield || 0.7) * 1.3, 1) }) },
+  };
+  function clearEffects() {
+    if (!state.effects) return;
+    if (engine) for (const ef of state.effects.values()) Object.assign(engine.p, ef.saved);
+    state.effects.clear();
+    renderActions();
+  }
+  function startEffect(name) {
+    const def = EFFECTS[name], now = engine.tick;
+    const cur = state.effects.get(name);
+    if (cur) { cur.until = now + def.ticks; renderActions(); return; }   // otra vez: se alarga
+    const vals = def.set(engine.p);
+    const keys = Object.keys(vals).filter(k => k in engine.p);
+    if (!keys.length) return;
+    const saved = {};
+    for (const k of keys) { saved[k] = engine.p[k]; engine.p[k] = vals[k]; }
+    state.effects.set(name, { until: now + def.ticks, saved, label: def.label });
+    syncSliders();
+    renderActions();
+  }
+  function tickEffects() {
+    if (!engine || !state.effects.size) return;
+    let changed = false;
+    for (const [name, ef] of state.effects) {
+      if (engine.tick >= ef.until) { Object.assign(engine.p, ef.saved); state.effects.delete(name); changed = true; }
+    }
+    if (changed) syncSliders();
+    renderActions();
+  }
+  let lastActionsText = '';
+  function renderActions() {
+    const box = $('actions');
+    if (!box) return;
+    for (const b of box.querySelectorAll('[data-act]')) b.classList.toggle('on', state.effects.has(b.dataset.act));
+    const parts = [...state.effects.values()].map(ef => `${ef.label}: quedan ${Math.max(0, ef.until - engine.tick)} ticks`);
+    const all = [state.actionNote, ...parts].filter(Boolean);
+    const text = all.length ? all.join(' · ') : 'Disparan cambios en el mundo: algunos son instantáneos y otros duran un rato.';
+    if (text !== lastActionsText) { $('actionsState').textContent = text; lastActionsText = text; }
+  }
+  function note(text) { state.actionNote = text; renderActions(); clearTimeout(state.actionNoteT); state.actionNoteT = setTimeout(() => { state.actionNote = ''; renderActions(); }, 6000); }
+  $('actions').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || !engine) return;
+    const act = b.dataset.act, W = engine.kind === 'gpu' ? engine.L.W : (engine.p.width || 600);
+    if (act === 'rain') {
+      // Una grilla de chaparrones que cubre todo el mundo (se procesan de a uno por frame).
+      for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
+        engine.queueTool({ type: 'food', x: (gx + 0.5) * W / 4, y: (gy + 0.5) * W / 4, r: W / 3 });
+        const t = engine.tools && engine.tools[engine.tools.length - 1];
+        if (t && engine.p.foodCap) t.amount = 0.6 * engine.p.foodCap;
+      }
+      note('🌧 Llovieron nutrientes en todo el mundo.');
+    } else if (act === 'meteor') {
+      const x = Math.random() * W, y = Math.random() * W;
+      engine.queueTool({ type: 'kill', x, y, r: W / 7 });
+      note(`☄️ Cayó un meteorito en (${x | 0}, ${y | 0}): la zona quedó vacía.`);
+    } else if (act === 'species') {
+      const x = Math.random() * W, y = Math.random() * W;
+      engine.queueTool({ type: 'spawn', x, y, r: ui.spawn.r, count: ui.spawn.count });
+      note(`🧫 Apareció una especie nueva en (${x | 0}, ${y | 0}).`);
+    } else if (EFFECTS[act]) startEffect(act);
+  });
+
   $('preset').addEventListener('change', e => applyPreset(e.target.value, true));
   function applyPreset(id, doReset) {
     const pr = PRESETS.find(p => p.id === id) || PRESETS[0];
+    if (state.effects) state.effects.clear();   // el escenario nuevo trae sus propios valores
     $('preset').value = pr.id;
     $('presetHint').textContent = pr.desc;
     const base = engine.kind === 'gpu' ? window.FSimGPU.GPU_DEFAULTS : window.FSim.DEFAULTS;
@@ -1035,6 +1108,7 @@
       if (stage.clientWidth !== Math.round(state.stageW || 0) || stage.clientHeight !== Math.round(state.stageH || 0)) layout();
       applyBrush();
       panWithKeys((now - (state.lastFrameT || now)) / 1000);
+      if (now - (state.lastFx || 0) > 200) { state.lastFx = now; tickEffects(); }
       state.lastFrameT = now;
       followOrganism();
       let ticks = state.running ? state.stepsPerFrame : 0;

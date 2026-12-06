@@ -1647,8 +1647,15 @@ var<workgroup> wst: array<atomic<u32>, 80>;
   } else if (P.pickMode == 4u) {
     if (cellSize(i) >= P.pickR) { atomicMax(&atom[PICK + 2u], ((pcg(i ^ P.frameSeed) & 0xFFFu) << 20u) | i | 0x80000000u); }
   } else if (P.pickMode == 5u) {
-    atomicMax(&atom[PICK + 2u], (min(u32(cellSize(i)), 2047u) << 20u) | i | 0x80000000u);
+    // El más grande: primero el tamaño máximo (sin tope); pickBig elige después una de sus células.
+    atomicMax(&atom[PICK + 12u], u32(cellSize(i)));
   }
+}
+
+@compute @workgroup_size(${WG}) fn pickBig(@builtin(global_invocation_id) gid: vec3u) {
+  let i = gid.x;
+  if (i >= MAXC || P.pickMode != 5u || metaB[i].w == 0u) { return; }
+  if (u32(cellSize(i)) == atomicLoad(&atom[PICK + 12u])) { atomicMax(&atom[PICK + 2u], i | 0x80000000u); }
 }
 
 // Decide la célula elegida (PICK+3), si es un relevo (PICK+4) y su cuerpo (PICK+5).
@@ -2042,7 +2049,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     ['births', WG], ['commit', 1], ['genomeGC', WG], ['foodInit', WG], ['foodUpdate', WG],
     ['foodCopy', WG], ['sigUpdate', WG], ['sigCopy', WG], ['allocGenome', 1], ['spawn', WG],
     ['spawnCommit', 1], ['killArea', WG], ['addFood', WG], ['clearStats', WG], ['stats', WG],
-    ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickResolve', 1], ['orgAccum', WG], ['pickWrite', 1],
+    ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickBig', WG], ['pickResolve', 1], ['orgAccum', WG], ['pickWrite', 1],
     ['clearGacc', WG], ['genomeAccum', WG], ['genomeSummary', WG],
     ['ccInit', WG], ['ccHook', WG], ['ccJump', WG], ['ccCount', WG], ['ccSize', WG],
     ['fragClear', WG], ['fragMax', WG], ['fragSplit', WG], ['swapPropose', WG], ['swapApply', WG],
@@ -2612,7 +2619,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       }
       if (doStats) { this.dispatch(pass, 'clearStats', STATS_N); this.dispatch(pass, 'stats', L.MAX); }
       if (doSample) this.dispatch(pass, 'sampleCells', SAMPLE_N);
-      if (pick) { this.dispatch(pass, 'pickClear', 1); this.dispatch(pass, 'pickFind', L.MAX); this.dispatch(pass, 'pickResolve', 1); this.dispatch(pass, 'orgAccum', L.MAX); this.dispatch(pass, 'pickWrite', 1); }
+      if (pick) { this.dispatch(pass, 'pickClear', 1); this.dispatch(pass, 'pickFind', L.MAX); if (pick.mode === 'biggest') this.dispatch(pass, 'pickBig', L.MAX); this.dispatch(pass, 'pickResolve', 1); this.dispatch(pass, 'orgAccum', L.MAX); this.dispatch(pass, 'pickWrite', 1); }
       if (doGenomes) { this.dispatch(pass, 'clearGacc', L.GMAX * 8); this.dispatch(pass, 'genomeAccum', L.MAX); this.dispatch(pass, 'genomeSummary', L.GMAX); }
       if (doMini) { this.dispatch(pass, 'miniClear', MN * MN * 4); this.dispatch(pass, 'miniAccum', L.MAX); }
       pass.end();

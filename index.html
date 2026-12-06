@@ -57,10 +57,56 @@
         </section>
 
         <section class="group">
+          <h2>Acciones con el entorno</h2>
+          <div class="actions" id="actions">
+            <button type="button" data-act="rain" title="Cae alimento en todo el mundo: una bonanza de golpe">🌧 Lluvia de nutrientes</button>
+            <button type="button" data-act="drought" title="Durante 600 ticks el alimento rebrota mucho más lento: sobrevive quien gasta poco o comparte">☀️ Sequía</button>
+            <button type="button" data-act="meteor" title="Un impacto arrasa una zona al azar: extinción local y espacio libre para recolonizar">☄️ Meteorito</button>
+            <button type="button" data-act="radiation" title="Durante 400 ticks la mutación se multiplica por 6: más variación, más errores">☢️ Radiación</button>
+            <button type="button" data-act="predators" title="Durante 600 ticks morder rinde y daña el doble: presión fuerte sobre las presas">🦷 Depredadores voraces</button>
+            <button type="button" data-act="species" title="Aparece una especie nueva, con genoma al azar, en un lugar al azar">🧫 Nueva especie</button>
+          </div>
+          <p class="hint" id="actionsState">Disparan cambios en el mundo: algunos son instantáneos y otros duran un rato.</p>
+        </section>
+
+        <section class="group">
           <div class="field">
             <label for="speed">Velocidad <output id="speedOut"></output></label>
             <input id="speed" type="range" min="1" max="12" step="1" value="3">
           </div>
+        </section>
+
+        <section class="group">
+          <h2>Vista</h2>
+          <div class="segmented" role="radiogroup" aria-label="Colorear por" id="colorMode"></div>
+          <p class="hint" id="colorHint"></p>
+          <div class="toggles">
+            <label><input type="checkbox" id="showFood" checked> Nutrientes</label>
+            <label class="gpu-only" hidden><input type="checkbox" id="showSignals"> Señales</label>
+            <label><input type="checkbox" id="trails" checked> Estelas</label>
+            <label class="gpu-only" hidden><input type="checkbox" id="showMinimap" checked> Mapa</label>
+          </div>
+          <div class="toggles gpu-only" hidden>
+            <label title="La cámara sigue a la célula seleccionada (F)"><input type="checkbox" id="follow"> Seguir la célula seleccionada</label>
+          </div>
+          <p class="hint gpu-only" hidden>Rueda o pellizco: zoom · arrastrar (o botón derecho): mover · doble clic o 0: vista completa.</p>
+        </section>
+
+        <section class="group">
+          <h2>Herramienta <span class="muted">(clic en el mundo)</span></h2>
+          <div class="segmented tools" role="radiogroup" aria-label="Herramienta" id="tools">
+            <label><input type="radio" name="tool" value="inspect" checked><span>Inspeccionar</span></label>
+            <label><input type="radio" name="tool" value="seed"><span>Sembrar</span></label>
+            <label><input type="radio" name="tool" value="food"><span>Nutrientes</span></label>
+            <label><input type="radio" name="tool" value="kill"><span>Exterminar</span></label>
+          </div>
+          <p class="hint" id="toolHint"></p>
+        </section>
+
+        <details class="group advanced" id="advanced">
+          <summary>Ajustes avanzados <span class="muted">· mundo, entorno y biología</span></summary>
+        <section class="group">
+          <h2>Mundo</h2>
           <div class="seedrow">
             <label for="seed">Semilla</label>
             <input id="seed" type="number" min="1" step="1">
@@ -175,32 +221,7 @@
           </div>
         </section>
 
-        <section class="group">
-          <h2>Vista</h2>
-          <div class="segmented" role="radiogroup" aria-label="Colorear por" id="colorMode"></div>
-          <p class="hint" id="colorHint"></p>
-          <div class="toggles">
-            <label><input type="checkbox" id="showFood" checked> Nutrientes</label>
-            <label class="gpu-only" hidden><input type="checkbox" id="showSignals"> Señales</label>
-            <label><input type="checkbox" id="trails" checked> Estelas</label>
-            <label class="gpu-only" hidden><input type="checkbox" id="showMinimap" checked> Mapa</label>
-          </div>
-          <div class="toggles gpu-only" hidden>
-            <label title="La cámara sigue a la célula seleccionada (F)"><input type="checkbox" id="follow"> Seguir la célula seleccionada</label>
-          </div>
-          <p class="hint gpu-only" hidden>Rueda o pellizco: zoom · arrastrar (o botón derecho): mover · doble clic o 0: vista completa.</p>
-        </section>
-
-        <section class="group">
-          <h2>Herramienta <span class="muted">(clic en el mundo)</span></h2>
-          <div class="segmented tools" role="radiogroup" aria-label="Herramienta" id="tools">
-            <label><input type="radio" name="tool" value="inspect" checked><span>Inspeccionar</span></label>
-            <label><input type="radio" name="tool" value="seed"><span>Sembrar</span></label>
-            <label><input type="radio" name="tool" value="food"><span>Nutrientes</span></label>
-            <label><input type="radio" name="tool" value="kill"><span>Exterminar</span></label>
-          </div>
-          <p class="hint" id="toolHint"></p>
-        </section>
+        </details>
 
         <details class="group rules">
           <summary>Reglas del modelo</summary>

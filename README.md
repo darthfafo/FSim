@@ -212,6 +212,10 @@ Página aparte en [conectoma/](conectoma/) ([js/conectoma.js](js/conectoma.js)).
 ## Controles
 
 - **Rueda / pellizco:** zoom. **Arrastrar** (con «Inspeccionar», o botón derecho / Mayús con cualquier herramienta): mover la cámara. **Doble clic** o `0`: vista completa.
+- **Panel de control:** arriba quedan el escenario, las acciones con el entorno, la velocidad, la vista y la herramienta. Todos los parámetros (mundo, entorno y biología) están en **Ajustes avanzados**, un desplegable.
+- **Acciones con el entorno:** botones que cambian el mundo en el momento.
+  - Instantáneas: 🌧 **Lluvia de nutrientes** (alimento en todo el mundo), ☄️ **Meteorito** (arrasa una zona al azar) y 🧫 **Nueva especie** (siembra un genoma al azar).
+  - Temporales, con cuenta regresiva: ☀️ **Sequía** (600 ticks: el alimento rebrota mucho más lento), ☢️ **Radiación** (400 ticks: mutación ×6) y 🦷 **Depredadores voraces** (600 ticks: morder rinde y daña el doble). Al terminar, los parámetros vuelven a su valor. Reiniciar o cambiar de escenario las cancela.
 - **Parámetros en vivo:** todos los deslizadores y casillas de Control cambian la simulación en marcha, sin reiniciar. Sólo «Especies fundadoras», la semilla y el tamaño del mundo se aplican al reiniciar; elegir un escenario reinicia con sus valores.
 - **Vista:** con WebGPU el mundo ocupa todo el escenario, sin franjas: como es un toro, con zoom 1 el lado mayor muestra el mundo entero y en el menor se ve una parte.
 - **Celular:** las mismas funciones que en la computadora. El panel va debajo del mundo, a todo el ancho. En pantallas pequeñas o táctiles el mundo arranca en 512 (más fluido).

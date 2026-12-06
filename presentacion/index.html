@@ -170,6 +170,35 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
   .step .box img { border-left: 0; border-top: 1px solid var(--line); max-height: 260px; }
 }
 
+/* ── Por dentro: tick, genoma, genes y la Tierra ─────────────────────── */
+.tickflow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 34px; counter-reset: paso; }
+.tickflow div { border: 1px solid var(--line); border-radius: 14px; padding: 14px 12px; background: rgba(255, 255, 255, 0.03); font-size: 14px; color: var(--ink2); position: relative; }
+.tickflow div::before { counter-increment: paso; content: counter(paso); display: block; font: 600 12px var(--mono); color: var(--mint); margin-bottom: 6px; }
+.tickflow b { display: block; color: var(--ink); font-size: 15px; margin-bottom: 2px; }
+@media (max-width: 900px) { .tickflow { grid-template-columns: repeat(2, 1fr); } }
+.genome { margin-top: 40px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.genome .bar { display: flex; height: 54px; font: 600 12px var(--mono); }
+.genome .bar span { display: grid; place-items: center; color: #07080c; text-align: center; padding: 0 6px; }
+.genome .rows { display: grid; grid-template-columns: 1fr; }
+.gene { display: grid; grid-template-columns: 190px 1fr 1.1fr; gap: 18px; padding: 16px 22px; border-top: 1px solid var(--line); align-items: start; }
+.gene:nth-child(odd) { background: rgba(255, 255, 255, 0.018); }
+.gene h4 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+.gene h4 small { display: block; font: 12px var(--mono); color: var(--ink3); margin-top: 3px; font-weight: 400; }
+.gene p { margin: 0; font-size: 15px; color: var(--ink2); line-height: 1.5; }
+.gene .why { color: var(--ink3); }
+.gene .why b { color: var(--mint); font-weight: 600; }
+@media (max-width: 860px) { .gene { grid-template-columns: 1fr; gap: 6px; } }
+.earth { margin-top: 44px; display: grid; gap: 0; border-left: 2px solid rgba(255, 255, 255, 0.12); margin-left: 8px; }
+.era { position: relative; padding: 0 0 26px 30px; }
+.era::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--c, var(--mint)); box-shadow: 0 0 12px var(--c, var(--mint)); }
+.era .when { font: 12px var(--mono); color: var(--ink3); letter-spacing: 0.04em; text-transform: uppercase; }
+.era h3 { margin: 4px 0 6px; font-size: 20px; letter-spacing: -0.02em; }
+.era .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.era .two p { margin: 0; font-size: 15px; color: var(--ink2); }
+.era .two p:last-child { border-left: 2px solid var(--c, var(--mint)); padding-left: 12px; }
+.era .two p b { color: var(--ink); }
+@media (max-width: 760px) { .era .two { grid-template-columns: 1fr; } }
+
 /* ── Cita ────────────────────────────────────────────────────────────── */
 .quote { margin-top: 110px; padding: clamp(40px, 7vw, 90px); border-radius: 32px; border: 1px solid var(--line); background: radial-gradient(ellipse at 20% 0%, rgba(167, 139, 250, 0.18), transparent 60%), radial-gradient(ellipse at 100% 100%, rgba(92, 240, 194, 0.12), transparent 60%), var(--bg2); }
 .quote blockquote { margin: 0; font-size: clamp(26px, 3.8vw, 48px); line-height: 1.15; letter-spacing: -0.035em; font-weight: 700; }
@@ -246,6 +275,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
 <nav class="nav" aria-label="Secciones">
   <a class="logo" href="#top"><i></i>FSim</a>
   <a class="l" href="#que-es">Qué es</a>
+  <a class="l" href="#adentro">Por dentro</a>
   <a class="l" href="#historia">Cómo creció</a>
   <a class="l" href="#principios">Principios</a>
   <a class="l" href="#galeria">Galería</a>
@@ -273,7 +303,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
       <div class="stat"><div class="n">1.000.000</div><div class="t">células simuladas a la vez, cada una con física, metabolismo y red neuronal</div></div>
       <div class="stat"><div class="n grad">24→24→14</div><div class="t">neuronas por genoma: lo que ve, lo que piensa y lo que hace cada célula</div></div>
       <div class="stat"><div class="n">0</div><div class="t">líneas de código que digan «armá un organismo»</div></div>
-      <div class="stat"><div class="n">20</div><div class="t">etapas, de un punto que come a tejidos ordenados</div></div>
+      <div class="stat"><div class="n">23</div><div class="t">etapas, de un punto que come a organismos de miles de células</div></div>
     </div>
 
     <!-- ── Qué es ───────────────────────────────────────────────────── -->
@@ -316,6 +346,59 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
     </section>
 
     <!-- ── Historia ─────────────────────────────────────────────────── -->
+    <!-- ── Por dentro ───────────────────────────────────────────────── -->
+    <section class="s" id="adentro">
+      <div class="eyebrow rv">Por dentro</div>
+      <h2 class="rv">Ticks, genomas y <span class="grad">genes</span>.</h2>
+      <p class="sub rv">Para que la evolución invente cosas hay que darle tres ingredientes: <strong>tiempo</strong> que pasa de a pasitos, <strong>herencia</strong> con errores y un <strong>mundo</strong> que premie a unas y castigue a otras. Acá va cómo los armamos y por qué.</p>
+
+      <h3 class="rv" style="margin:60px 0 0;font-size:26px;letter-spacing:-.02em">Un tick: el reloj del mundo</h3>
+      <p class="sub rv" style="margin-top:10px">Un tick es un paso de tiempo. En cada uno, todas las células a la vez (en la GPU, en paralelo) hacen esto:</p>
+      <div class="tickflow rv">
+        <div><b>Sentir</b>comida, vecinas, parientes, señales, daño</div>
+        <div><b>Pensar</b>la red neuronal decide (cada 2 ticks, para ahorrar)</div>
+        <div><b>Moverse</b>empujar, girar, pegarse o alejarse</div>
+        <div><b>Comer</b>del medio o mordiendo a otras</div>
+        <div><b>Pagar</b>vivir, moverse y fabricar cuestan energía</div>
+        <div><b>Dividirse</b>si tiene masa suficiente y «quiere»</div>
+        <div><b>Morir</b>de hambre, de vieja o mordida</div>
+      </div>
+      <p class="sub rv" style="margin-top:20px">Una célula tarda del orden de 100 a 200 ticks en dividirse, así que en 6.000 ticks pasan unas 150 generaciones. <span style="color:var(--ink3)">¿Por qué pasos discretos? Porque así se pueden simular un millón de células en paralelo; con pasos chicos el resultado se parece al de un tiempo continuo.</span></p>
+
+      <h3 class="rv" style="margin:70px 0 0;font-size:26px;letter-spacing:-.02em">Un genoma: la receta que se hereda</h3>
+      <p class="sub rv" style="margin-top:10px">Cada célula lleva un genoma. Las de un mismo clon lo comparten, y al dividirse, más o menos 1 de cada 50 hijas recibe una copia con cambios chiquitos (y muy de vez en cuando, uno grande). Tiene tres partes:</p>
+      <div class="genome rv">
+        <div class="bar">
+          <span style="flex:9;background:var(--amber)">cabecera · 4</span>
+          <span style="flex:20;background:var(--violet)">genes de forma y función · 16</span>
+          <span style="flex:31;background:var(--mint)">red neuronal · ~950 pesos</span>
+        </div>
+        <div class="rows">
+          <div class="gene"><h4>Color de linaje<small>cabecera</small></h4><p>Un tono heredado que cambia muy poco al mutar. No hace nada, salvo que las células de colores parecidos se reconocen como parientes y no se muerden.</p><p class="why"><b>Por qué:</b> es como los «códigos de barras» de ADN que usan los biólogos para seguir linajes: un marcador neutral que muestra quién viene de quién.</p></div>
+          <div class="gene"><h4>Dieta<small>cabecera · de 0 a 1</small></h4><p>0 es herbívora (come del medio); 1 es carnívora (come mordiendo). Todo lo del medio también vale.</p><p class="why"><b>Por qué:</b> continua y no «sí o no», para que la depredación pueda aparecer de a poco, como cuando las primeras células empezaron a tragarse a otras.</p></div>
+          <div class="gene"><h4>Masa de división<small>cabecera</small></h4><p>A qué tamaño se divide la célula.</p><p class="why"><b>Por qué:</b> es el dilema clásico entre reproducirse rápido con hijas chicas o despacio con hijas robustas.</p></div>
+          <div class="gene"><h4>Velocidad máxima<small>cabecera</small></h4><p>Cuánto puede empujar al moverse.</p><p class="why"><b>Por qué:</b> moverse cuesta energía (crece con la velocidad al cuadrado): buscar comida o huir tiene precio.</p></div>
+          <div class="gene"><h4>Cohesión por tipo<small>genes 0 a 3</small></h4><p>Cuánto se pega cada tipo de célula (germen y tres tipos de soma) a las de su mismo tipo.</p><p class="why"><b>Por qué:</b> la adhesión diferencial de Steinberg: las más pegajosas quedan adentro y los tipos se ordenan solos en capas y dominios.</p></div>
+          <div class="gene"><h4>Funciones del soma<small>genes 4 a 12</small></h4><p>Para cada tipo de soma, cómo reparte su esfuerzo entre proteger, absorber y moverse.</p><p class="why"><b>Por qué:</b> en lugar de fijar oficios, dejamos que la evolución los invente. Especializarse rinde más que repartirse (convexidad de Michod), así aparecen especialistas.</p></div>
+          <div class="gene"><h4>Tamaño adulto<small>gen 13</small></h4><p>A qué tamaño el organismo empieza a soltar propágulos para fundar otros.</p><p class="why"><b>Por qué:</b> es el ciclo de vida de <em>Volvox</em>: crecer, madurar y recién ahí reproducirse. Subir su techo fue lo que permitió organismos de miles de células.</p></div>
+          <div class="gene"><h4>Polaridad<small>gen 14 · experimental</small></h4><p>Si el organismo crece por las puntas (lobulado) o desde adentro (compacto).</p><p class="why"><b>Por qué:</b> para probar si la forma se hereda. Cambia algo la forma de los organismos grandes, pero todavía no da ventajas claras.</p></div>
+          <div class="gene"><h4>Porosidad<small>gen 15</small></h4><p>Tejido poroso (el interior come, pero el organismo se defiende peor) o denso (se defiende mejor, pero el interior pasa hambre).</p><p class="why"><b>Por qué:</b> es el viejo problema de superficie y volumen. Fue la primera forma con ventaja medible: según el ambiente gana una u otra.</p></div>
+          <div class="gene"><h4>Red neuronal<small>24 → 24 → 14</small></h4><p>24 sentidos de entrada (energía, comida y su dirección, parientes, señales, daño, memoria…) y 14 acciones de salida (moverse, girar, pegarse, morder, compartir, emitir señales, dividirse, soltar a la hija, decidir si la hija es germen o soma y de qué tipo…).</p><p class="why"><b>Por qué:</b> no escribimos reglas de conducta. La red empieza al azar y lo que sirve se hereda; así el comportamiento también evoluciona, sin entrenamiento.</p></div>
+        </div>
+      </div>
+
+      <h3 class="rv" style="margin:70px 0 0;font-size:26px;letter-spacing:-.02em">Como pasó en la Tierra</h3>
+      <p class="sub rv" style="margin-top:10px">FSim no copia la historia de la vida, pero muchas de sus etapas tienen un paralelo real. A la izquierda, la Tierra; a la derecha, lo que hicimos acá.</p>
+      <div class="earth">
+        <div class="era rv" style="--c:var(--amber)"><div class="when">hace unos 4.000 millones de años</div><h3>De la química a la primera célula</h3><div class="two"><p>Moléculas simples forman las piezas de la vida (en 1953 Miller y Urey obtuvieron aminoácidos con chispas en una mezcla de gases). En algún momento algo empieza a copiarse a sí mismo.</p><p><b>En FSim nos salteamos esa parte:</b> el mundo arranca con células que ya comen, crecen y se dividen.</p></div></div>
+        <div class="era rv" style="--c:var(--amber)"><div class="when">hace unos 3.500 millones de años</div><h3>Copias con errores y selección</h3><div class="two"><p>Las primeras células se dividen. Cada copia trae alguna variación y las que funcionan mejor dejan más descendencia: arranca la selección natural.</p><p><b>Cada especie fundadora</b> tiene un genoma al azar. Las mutaciones en las divisiones y la competencia por la comida hacen el resto.</p></div></div>
+        <div class="era rv" style="--c:var(--pink)"><div class="when">hace unos 2.000 millones de años</div><h3>Comerse a otras</h3><div class="two"><p>Aparecen células más grandes capaces de tragarse a otras (fagocitosis). La depredación entre microbios se vuelve una fuerza evolutiva.</p><p><b>La dieta continua</b> deja que surjan depredadoras, y con ellas los ciclos de auge y caída de Lotka–Volterra.</p></div></div>
+        <div class="era rv" style="--c:var(--violet)"><div class="when">hace más de 600 millones de años</div><h3>Juntarse para no ser comidas</h3><div class="two"><p>La multicelularidad surgió muchas veces por separado (se calcula que más de 20). En el laboratorio se vio nacer: el alga <em>Chlorella</em> formó colonias ante un depredador que sólo traga presas chicas (Boraas, 1998), y levaduras seleccionadas para hundirse rápido se volvieron «copos de nieve» multicelulares (Ratcliff, 2012).</p><p><b>La boca de las depredadoras</b> y el refugio por tamaño hicieron que juntarse conviniera: del ~50 % al 70–95 % de las células en organismos.</p></div></div>
+        <div class="era rv" style="--c:var(--violet)"><div class="when">las algas volvocales, hoy</div><h3>Repartirse el trabajo</h3><div class="two"><p>Entre parientes de <em>Volvox</em> se ve el camino completo: de células sueltas (<em>Chlamydomonas</em>) a colonias iguales (<em>Gonium</em>) y a organismos con germen que se reproduce y soma que no (<em>Volvox</em>).</p><p><b>La línea germinal y los tipos de soma</b> reproducen ese camino, con organismos que van de colonias de puro germen a cuerpos con tejidos.</p></div></div>
+        <div class="era rv" style="--c:var(--mint)"><div class="when">hace unos 540 millones de años</div><h3>La explosión de formas</h3><div class="two"><p>En el Cámbrico aparece en poco tiempo una enorme variedad de cuerpos: caparazones, espinas, ojos. La carrera entre depredadores y presas premia formas nuevas.</p><p><b>Acá estamos ahora:</b> organismos de miles de células y una primera forma (la porosidad del tejido) que da ventajas distintas según el ambiente.</p></div></div>
+      </div>
+    </section>
+
     <section class="s" id="historia">
       <div class="eyebrow rv">Cómo evolucionó la simulación</div>
       <h2 class="rv">De un puntito que come<br>a <span class="grad">organismos con tejidos</span>.</h2>
@@ -412,6 +495,20 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
           <p>Vecinas de distinto tipo cambian de lugar si así quedan con los suyos (modelo de Potts). Y el soma puede dividirse un par de veces, pero solo en su sitio, como las células madre. Aparecen franjas de un mismo tipo: organelas.</p>
           <div class="take"><span class="chip ok">organelas en 4 de 4</span><span class="chip ok">16–75 % de soma</span><span class="chip no">temperatura</span></div>
         </div><img src="../docs/bitacora/27-tejidos-en-su-sitio.jpg" alt="Organismo de 508 células con franjas de distintos tipos de soma" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">14</div><div class="box"><div class="tx">
+          <div class="when">Gigantes</div>
+          <h3>Organismos de miles de células</h3>
+          <p>El gen del tamaño adulto estaba pegado al máximo que le permitíamos: la evolución quería organismos más grandes y el programa la frenaba. Subimos el techo y en pocas generaciones aparecieron organismos de 1.000 a 4.000 células, alargados y con brazos.</p>
+          <div class="take"><span class="chip ok">×8 de tamaño</span><span class="chip no">más defensa o comida</span></div>
+        </div><img src="../docs/bitacora/29-organismo-grande.jpg" alt="Organismo de más de dos mil células" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">15</div><div class="box"><div class="tx">
+          <div class="when">Formas</div>
+          <h3>Una forma que da ventaja</h3>
+          <p>Tres intentos de heredar la forma chocaron con la física del tejido. El cuarto funcionó: la porosidad. En una prueba de competencia, sin exposición gana el tejido denso (se defiende) y con exposición, el poroso (come adentro), en las 5 semillas.</p>
+          <div class="take"><span class="chip ok">selección según el ambiente</span><span class="chip no">uniones madre–hija</span><span class="chip no">matriz</span></div>
+        </div><img src="../docs/bitacora/30-tejido-poroso.jpg" alt="Organismo de tejido poroso" loading="lazy"></div></div>
       </div>
     </section>
 

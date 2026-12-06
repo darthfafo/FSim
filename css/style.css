@@ -257,6 +257,25 @@ input[type="number"], select {
 .genes { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; font-size: 11.5px; align-items: center; }
 .dead { color: #ff7a70; font-size: 12px; margin-bottom: 6px; }
 
+/* Ajustes avanzados: desplegable con los grupos de parámetros adentro. */
+.advanced > summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #aab2c0;
+  padding: 2px 0;
+}
+.advanced > summary::-webkit-details-marker { display: none; }
+.advanced > summary::before { content: "▸"; color: var(--accent); transition: transform 0.15s; }
+.advanced[open] > summary::before { transform: rotate(90deg); }
+.advanced > summary .muted { font-size: 11px; }
+.advanced > .group:first-of-type { margin-top: 8px; }
+.advanced > .group { padding-left: 2px; }
+
+/* Acciones con el entorno */
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.actions button { font-size: 12px; padding: 8px 6px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.actions button.on { border-color: rgba(126, 240, 196, 0.6); color: var(--accent); }
+.actions button:disabled { opacity: 0.4; cursor: default; }
+
 .rules summary { cursor: pointer; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #aab2c0; }
 .rules ul { margin: 8px 0 0; padding-left: 16px; color: #aeb6c3; font-size: 12px; }
 .rules li { margin-bottom: 6px; }

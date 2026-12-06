@@ -354,6 +354,7 @@
     const mean = key => (morph.length ? +(morph.reduce((a, m) => a + m[key], 0) / morph.length).toFixed(2) : 0);
     // Gen 14 (polaridad: > 0 crece por las puntas, < 0 por el interior): reparto entre organismos y su forma.
     for (const m of morph) m.pol = s.genomes ? Math.tanh(f16(s.genomes[m.g * s.GV * 8 + 8 + 14])) : 0;
+    for (const m of morph) m.por = s.genomes ? 1 / (1 + Math.exp(-2 * f16(s.genomes[m.g * s.GV * 8 + 8 + 15]))) : 0;
     // Correlación entre el gen de polaridad y la forma, organismo por organismo.
     const corrPol = key => {
       const n = morph.length;
@@ -390,6 +391,7 @@
       heritRound: herit('elong'), heritRim: herit('rim'), heritSize: herit('n'), fillMean: mean('fill'), heritFill: herit('fill'),
       polTips: polGroup(0.3, 2), polMid: polGroup(-0.3, 0.3), polInner: polGroup(-2, -0.3),
       polRim: corrPol('rim'), polFill: corrPol('fill'), polRound: corrPol('elong'),
+      porMean: morph.length ? +(morph.reduce((x, m) => x + m.por * m.n, 0) / morph.reduce((x, m) => x + m.n, 0)).toFixed(2) : null,
       polMean: morph.length ? +(morph.reduce((x, m) => x + m.pol * m.n, 0) / morph.reduce((x, m) => x + m.n, 0)).toFixed(2) : null,
       rimTips: (() => { const a = morph.filter(m => m.pol > 0.3); return a.length ? +(a.reduce((x, m) => x + m.rim, 0) / a.length).toFixed(2) : null; })(),
       rimInner: (() => { const a = morph.filter(m => m.pol < -0.3); return a.length ? +(a.reduce((x, m) => x + m.rim, 0) / a.length).toFixed(2) : null; })(),
@@ -489,6 +491,50 @@
     e.view.cx = org.cx; e.view.cy = org.cy; e.view.zoom = zoom || 12; e.view.follow = false;
   }
 
-  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, FEATS, results: [], status: '' };
+  // ── Prueba de competencia ────────────────────────────────────────────────
+  // Toma genomas base de una corrida evolucionada (el herbívoro con más células en organismos y la
+  // depredadora más abundante) y siembra fundadores idénticos salvo en un gen, para medir sólo su efecto.
+  const f16 = h => { const sg = h & 0x8000 ? -1 : 1, ex = (h >> 10) & 31, m = h & 1023; return ex === 0 ? sg * m * 2 ** -24 : ex === 31 ? NaN : sg * (1 + m / 1024) * 2 ** (ex - 15); };
+  async function pickBases(cfg, seed, ticks) {
+    await trial(cfg, { seed, ticks: ticks || 4000, every: ticks || 4000 });
+    const s = await snapshot(root.FSimApp.engine), GV = s.GV, cnt = new Map();
+    for (let i = 0; i < s.MAX; i++) { if (!s.meta[i * 4 + 3]) continue; const g = s.meta[i * 4 + 3] - 1; const c = cnt.get(g) || { n: 0, inOrg: 0 }; c.n++; if (s.AUX[i * 4] > 0.5) c.inOrg++; cnt.set(g, c); }
+    const asF = g => { const o = new Float32Array(GV * 8); for (let k = 0; k < GV * 8; k++) o[k] = f16(s.genomes[g * GV * 8 + k]); o[4] = o[5] = o[6] = o[7] = 0; return o; };
+    const list = [...cnt.entries()].map(([g, c]) => Object.assign({ g, diet: f16(s.genomes[g * GV * 8 + 1]) }, c));
+    const herb = list.filter(o => o.diet < 0.3).sort((a, b) => b.inOrg - a.inOrg)[0];
+    const pred = list.filter(o => o.diet >= 0.3).sort((a, b) => b.n - a.n)[0];
+    return { herb: asF(herb.g), pred: pred ? asF(pred.g) : null };
+  }
+  // Fundadores: 1/3 herbívoro con el gen en values[0], 1/3 con values[1], 1/3 depredadora. Devuelve, en
+  // cada control, la fracción de herbívoros con el gen > 0. gene: índice del gen de forma (14 polaridad, 15 porosidad).
+  async function compete(cfg, bases, opt) {
+    opt = Object.assign({ seed: 1, ticks: 6000, every: 2000, gene: 15, values: [-2, 2] }, opt);
+    const e = root.FSimApp.engine, orig = e.randomGenome.bind(e);
+    let k = 0;
+    e.randomGenome = (rand, hue) => {
+      const kind = k++ % 3, g = (kind === 2 && bases.pred ? bases.pred : bases.herb).slice();
+      g[0] = hue === undefined ? rand() : hue;
+      if (kind !== 2) g[8 + opt.gene] = opt.values[kind];
+      return g;
+    };
+    const rows = [];
+    const prev = lab.onRow;
+    lab.onRow = async () => {
+      const s = await snapshot(e), GV = s.GV;
+      let herb = 0, hi = 0;
+      for (let i = 0; i < s.MAX; i++) {
+        if (!s.meta[i * 4 + 3]) continue;
+        const g = s.meta[i * 4 + 3] - 1;
+        if (f16(s.genomes[g * GV * 8 + 1]) >= 0.3) continue;
+        herb++; if (f16(s.genomes[g * GV * 8 + 8 + opt.gene]) > 0) hi++;
+      }
+      rows.push({ tick: s.tick, herb, frac: +(hi / Math.max(1, herb)).toFixed(3) });
+    };
+    try { await trial(cfg, { seed: opt.seed, ticks: opt.ticks, every: opt.every }); }
+    finally { e.randomGenome = orig; lab.onRow = prev; }
+    return rows;
+  }
+
+  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, FEATS, results: [], status: '' };
   root.FSimLab = lab;
 })(window);

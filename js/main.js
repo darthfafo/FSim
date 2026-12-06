@@ -52,8 +52,8 @@
     },
     {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
-      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función: los tipos distintos se deslizan entre sí, los del mismo tipo se pegan más y las vecinas intercambian su sitio para quedar junto a su tipo. El soma puede dividirse hasta 4 veces, pero sólo en su sitio: crecen tejidos de un mismo tipo (organelas) y el soma queda hacia fuera. Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
-      p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true, adultSpan: 3000 },
+      desc: 'Línea germinal con tres tipos de soma cuyas funciones evolucionan: cada tipo reparte su esfuerzo entre proteger, absorber y moverse según sus genes. Ciclo de vida: al llegar a su tamaño adulto (heredable) el organismo suelta propágulos. Cada tipo busca su sitio según su función: los tipos distintos se deslizan entre sí, los del mismo tipo se pegan más y las vecinas intercambian su sitio para quedar junto a su tipo. El soma puede dividirse hasta 4 veces, pero sólo en su sitio: crecen tejidos de un mismo tipo (organelas) y el soma queda hacia fuera. La porosidad del tejido es heredable: el interior come mejor si es poroso, pero el organismo se defiende peor; la selección elige según cuánto importe comer adentro (exposición) y cuánta depredación haya. Color: ámbar germen; soma azul (protección), verde (absorción), magenta (movimiento) y sus mezclas.',
+      p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true, adultSpan: 3000, porosity: true, exposure: 0.8 },
     },
   ];
 
@@ -268,6 +268,7 @@
     if ('openFunctions' in engine.p) $('openFunctions').checked = !!engine.p.openFunctions;
     if ('somaAtSite' in engine.p) $('somaAtSite').checked = !!engine.p.somaAtSite;
     if ('divPolarity' in engine.p) $('divPolarity').checked = !!engine.p.divPolarity;
+    if ('porosity' in engine.p) $('porosity').checked = !!engine.p.porosity;
     $('speedOut').textContent = `${$('speed').value} pasos/frame`;
     state.stepsPerFrame = +$('speed').value;
   }
@@ -296,6 +297,7 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  $('porosity').addEventListener('change', e => { if (engine && 'porosity' in engine.p) engine.p.porosity = e.target.checked; });
   $('divPolarity').addEventListener('change', e => { if (engine && 'divPolarity' in engine.p) engine.p.divPolarity = e.target.checked; });
   bindRange('adultSpan', 'adultSpan', v => `${Math.round(60 + v)} células`, v => { engine.p.adultSpan = v; });
   bindRange('exposure', 'exposure', v => (v === 0 ? 'no' : `interior ×${(1 - v).toFixed(2)}`), v => { engine.p.exposure = v; });
@@ -754,7 +756,7 @@
     q('id').textContent = '#' + o.body;
     q('body').innerHTML = `
       ${dead ? '<p class="note">Murió. Últimos datos:</p>' : state.orgNote ? `<p class="note">${state.orgNote}</p>` : ''}
-      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.polarity != null ? ` · <span title="Gen de polaridad de división de su genoma: hacia afuera crece por las puntas (filamentos, ramas); a lo largo del borde crece redondo">${o.polarity > 0.25 ? 'crece por las puntas' : o.polarity < -0.25 ? 'crece redondo' : 'crecimiento mixto'}</span>` : ''}${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
+      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.porosity != null ? ` · <span title="Porosidad del tejido según su genoma: poroso = el interior come pero se defiende peor; denso = se defiende mejor pero el interior pasa hambre">tejido ${o.porosity > 0.6 ? 'poroso' : o.porosity < 0.4 ? 'denso' : 'intermedio'} (${Math.round(o.porosity * 100)} %)</span>` : ''}${o.polarity != null ? ` · <span title="Gen de polaridad de división de su genoma: hacia afuera crece por las puntas (filamentos, ramas); a lo largo del borde crece redondo">${o.polarity > 0.25 ? 'crece por las puntas' : o.polarity < -0.25 ? 'crece redondo' : 'crecimiento mixto'}</span>` : ''}${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
       ${seg.length ? `<div class="orgbar">${seg.join('')}</div>` : ''}
       ${rows.length ? `<ul class="orgtypes">${rows.map(r => `<li${r.n ? '' : ' class="off"'}>
         <span class="sw" style="background:${r.c}"></span><span>${r.label}</span><span class="mono">${r.n}</span>

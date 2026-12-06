@@ -13,7 +13,7 @@ timeline
   Complejidad : Funciones abiertas y ciclo de vida : Cada tipo en su sitio : Organismos más grandes : Ver y seleccionar organismos
   Tejidos : Orden por tipo robusto : Intercambio de vecinas : Soma que se divide : Tejidos en su sitio
   Cerebros : El conectoma de la mosca
-  Formas : Morfoespacio y gen de polaridad
+  Formas : Morfoespacio y gen de polaridad : Organismos más grandes : Porosidad que da ventaja
 ```
 
 ## Índice
@@ -40,9 +40,10 @@ timeline
 20. [El soma se divide sólo en su sitio](#20-el-soma-se-divide-sólo-en-su-sitio)
 21. [El conectoma de la mosca](#21-el-conectoma-de-la-mosca)
 22. [Formas que se heredan: un primer intento](#22-formas-que-se-heredan-un-primer-intento)
-23. [Lo que aprendimos: principios](#23-lo-que-aprendimos-principios)
-24. [Trampas y errores](#24-trampas-y-errores)
-25. [Estado actual y próximos pasos](#25-estado-actual-y-próximos-pasos)
+23. [Los túneles y una forma que da ventaja](#23-los-túneles-y-una-forma-que-da-ventaja)
+24. [Lo que aprendimos: principios](#24-lo-que-aprendimos-principios)
+25. [Trampas y errores](#25-trampas-y-errores)
+26. [Estado actual y próximos pasos](#26-estado-actual-y-próximos-pasos)
 
 ---
 
@@ -581,7 +582,46 @@ Las palancas ecológicas (refugio por tamaño más fuerte, más defensa en grupo
 
 Quedaron en el motor, apagados por defecto: el gen de polaridad (`divPolarity`), la exposición en la interfaz y la prueba `polForce` del laboratorio.
 
-## 23. Lo que aprendimos: principios
+## 23. Los túneles y una forma que da ventaja
+
+**Los túneles.** En una captura aparecieron estructuras quietas, verde pálido, en filas con canales oscuros entre ellas, que no eran un organismo. Investigándolas:
+- **Son soma huérfano:** células de soma que quedaron separadas de su organismo (al fragmentarse o al alejarse el resto), cada una como un «organismo» de una o dos células. En una corrida eran el 11 % de todo el soma, concentradas en algunas zonas.
+- **Forman filas:** los organismos distintos se repelen (la pared entre cuerpos), así que un montón de soma suelto apretado queda espaciado como un cristal, con canales vacíos entre filas.
+- **Duran quietas:** el soma no se divide, gasta poco y recibe 80 % menos daño.
+- **En biología no pasa:** una célula que se despega de su tejido se suicida (anoikis). Queda como idea.
+
+**Una forma con costo y beneficio claros: la porosidad.** El gen de polaridad cambiaba poco la forma porque la física del tejido la borraba. Buscamos un rasgo que actúe directamente sobre lo que importa: cuánto contacto hay entre las células del organismo. Comer (con exposición, el interior rodeado come menos) y defenderse (cada vecina pegada reduce el mordisco) dependen de esos contactos. El gen 15 controla la **porosidad del tejido**:
+- **poroso:** menos contacto efectivo y las células algo más separadas; el alimento llega al interior, pero el organismo se defiende peor;
+- **denso:** se defiende mejor, y el interior pasa hambre.
+
+**Primero, sin control:** con el gen libre, la porosidad media no siguió lo esperado. Unos pocos linajes ganan por muchas razones a la vez (su red, sus otros genes), y el valor del gen viaja con ellos. Ese arrastre tapa la selección sobre un solo rasgo.
+
+**Después, la prueba de competencia** (como en los experimentos de evolución en laboratorio):
+- se tomaron dos genomas de una corrida evolucionada, el herbívoro más exitoso en organismos y una depredadora;
+- todos los fundadores herbívoros son copias del mismo genoma, la mitad densos y la mitad porosos, idénticos en todo lo demás;
+- se mide qué fracción de los herbívoros lleva la versión porosa.
+
+Fracción porosa a los 6000 ticks, partiendo de 0,50 (semillas 1 · 3 · 7 · 5 · 9):
+
+| | Fracción porosa | Media |
+|---|---|---|
+| Gen activo, sin exposición | 0,36 · 0,16 · 0,03 · 0,14 · 0,01 | **0,14** |
+| Gen activo, exposición 0,8 | 0,55 · 0,90 · 0,76 · 0,67 · 0,20 | **0,61** |
+| Control (gen sin efecto), sin exposición | 0,46 · 0,58 · 0,08 · 0,61 · 0,08 | 0,36 |
+| Control, exposición 0,8 | 0,33 · 0,50 · 0,28 · 0,46 · 0,41 | 0,40 |
+
+**Lo que muestra:**
+- **El ambiente decide qué forma gana.** Con el gen activo, la exposición favorece lo poroso en las 5 semillas (+0,48 en promedio). En el control la diferencia entre ambientes es azar (+0,03, con signo variable).
+- **Sin exposición gana lo denso:** queda por debajo del control en las 5 semillas, porque protege de la depredación.
+- **Con exposición gana lo poroso:** queda por encima del control en 4 de 5, porque deja comer al interior.
+- **El azar pesa:** en el control la frecuencia llegó hasta 0,08 o 0,61. Por eso hacen falta varias semillas y un control.
+
+**Es la primera forma que da una ventaja evolutiva medible en FSim.** Quedó activada en «Organismos complejos» con exposición 0,8, con la casilla «Gen de porosidad del tejido». La tarjeta del organismo dice si su tejido es poroso, denso o intermedio.
+
+![Organismo poroso de 1.126 células, con exposición: las células quedan separadas, como una esponja](docs/bitacora/30-tejido-poroso.jpg)
+![Organismo denso de 1.659 células, sin exposición: células apretadas y mucho soma de protección (azul)](docs/bitacora/31-tejido-denso.jpg)
+
+## 24. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -596,10 +636,12 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Información posicional (Wolpert, Turing) | Un gradiente da a cada célula su «dirección» | **Sí**, como zonas concéntricas y laberintos con la señal de quórum |
 | Tamaño y complejidad (Bell y Mooers, volvocales) | Más tipos celulares en organismos más grandes | **Pasajero.** Aparece y se desvanece |
 | Atractores de redes de regulación (Kauffman) | Cada tipo celular es un estado estable de la misma red | La memoria recurrente lo permite; el color «Estado» lo muestra |
+| Superficie y volumen; adaptación local | La forma decide cuánto intercambia un organismo con el medio, y la mejor forma depende del ambiente | **Sí, con prueba de competencia.** El tejido denso gana sin exposición (defensa) y el poroso con exposición (alimentación), en 5 de 5 semillas |
+| Anoikis | Una célula que se despega de su tejido se suicida | **No está.** Por eso aparecen los «túneles» de soma huérfano |
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 24. Trampas y errores
+## 25. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -618,7 +660,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 25. Estado actual y próximos pasos
+## 26. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;
@@ -631,11 +673,14 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Con fragmentación y más rigidez dentro del cuerpo, los organismos duplican su tamaño (mediana 20–27) y dejan de apilarse.
 - Con deslizamiento entre tipos y adhesión del mismo tipo, el soma queda hacia fuera en las tres semillas probadas (+0,11 a +0,21).
 - Con intercambio de vecinas y soma que se divide sólo en su sitio, aparecen tejidos de un mismo tipo en todas las semillas probadas.
+- Con el techo del tamaño adulto en 3.060, hay organismos de miles de células.
+- La porosidad del tejido es la primera forma con ventaja evolutiva medible: denso sin exposición, poroso con exposición.
 
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo:**
-- formas heredables: el gen de polaridad ya cambia la forma de los organismos grandes, pero falta que la forma dé ventajas reales (depredación según el borde, alimento disperso que premie estirarse) para que la selección separe linajes;
+- que convivan formas distintas en un mismo mundo: zonas con más depredación y zonas donde comer adentro importa más, para que lo denso y lo poroso se repartan el espacio;
+- anoikis: que el soma que se despega de su organismo muera, como en los tejidos reales (eliminaría los «túneles»);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
 - más funciones posibles (sentir, transportar) para que haya más oficios entre los que repartir.
@@ -648,4 +693,9 @@ Cada escenario está en el selector «Escenario». Para repetir un barrido desde
 const s = document.createElement('script'); s.src = 'js/lab.js'; document.body.append(s);
 FSimLab.search([['base', { bodies: true }], ['boca', { bodies: true, gape: 2, gapeCap: 100 }]], { seeds: [1, 2] });
 FSimLab.table();
+
+// Prueba de competencia: herbívoros idénticos salvo la porosidad (gen 15), con exposición 0,8.
+const cfg = Object.assign({}, FSimGPU.GPU_DEFAULTS, { bodies: true, germline: true, lifeCycle: true, adultSpan: 3000, porosity: true, exposure: 0.8 });
+const bases = await FSimLab.pickBases(cfg, 11);
+await FSimLab.compete(cfg, bases, { seed: 3, gene: 15 });   // fracción porosa cada 2000 ticks
 ```

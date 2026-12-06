@@ -21,7 +21,7 @@
   const BCAP = 1 << 15;         // nacimientos máximos por tick
   const SAMPLE_N = 4096;        // células muestreadas para el espacio de rasgos
   const TS = 12;                // floats por muestra
-  const CTRL_N = 32, STATS_N = 128, INSP_N = 48;
+  const CTRL_N = 32, STATS_N = 128, INSP_N = 52;
   const PICK_MODES = { pick: 1, id: 2, body: 3, find: 4, biggest: 5 };
   // Red: 24 entradas → 24 ocultas (tanh) → 14 salidas. Pesos en f16, en bloques
   // vec4<u32> de 8 pesos: [cabecera] [genes de forma y función ×2] [24 filas × 3 bloques] [14 filas × 3] [sesgos ×2]
@@ -112,7 +112,9 @@
     swapRate: 0,          // intercambios de sitio entre vecinas de distinto tipo del mismo cuerpo (transiciones T1)
     somaDivs: 0,          // divisiones que le quedan a una célula de soma recién nacida del germen (0 = el soma nunca se divide)
     somaAtSite: false,    // el soma sólo se divide si está a la profundidad que le toca según su función
-    adultSpan: 300,       // margen heredable del tamaño adulto: adulto = adultMin + adultSpan · sigmoide(gen 13)
+    adultSpan: 300,
+    porosity: false,      // gen 15: tejido poroso (el interior come, defensa débil) o denso (defensa fuerte, el interior pasa hambre)
+    porForce: 0,          // (laboratorio) porosidad fija para todos, en lugar del gen 15       // margen heredable del tamaño adulto: adulto = adultMin + adultSpan · sigmoide(gen 13)
     divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
@@ -339,7 +341,7 @@ struct Params {
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
   somaDivs: f32, somaAtSite: f32, divPolarity: f32, polForce: f32,
-  adultSpan: f32, pad9: f32, pad10: f32, pad11: f32,
+  adultSpan: f32, porosity: f32, porForce: f32, pad11: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -830,6 +832,13 @@ fn thinkCell(i: u32, thinkNow: bool) {
   // (polForce ≠ 0: prueba de laboratorio con la misma polaridad para todos.)
   let polG = select(0.0, select(tanhs(gene(g, 14u)), P.polForce, P.polForce != 0.0), germMode && P.divPolarity > 0.5);
   let axI = vec2f(cos(body.w), sin(body.w));
+  // Porosidad (gen 15, heredable): cuánto contacto real hay con cada vecina del cuerpo. Un tejido
+  // poroso deja llegar el alimento al interior (con exposición) pero protege poco (la defensa en
+  // grupo cuenta contactos); uno denso protege bien y su interior come menos. Es un compromiso:
+  // qué conviene depende de cuánta depredación y cuánta comida haya.
+  let porOn = germMode && P.porosity > 0.5;
+  let porI = select(0.0, select(1.0 / (1.0 + exp(-2.0 * gene(g, 15u))), P.porForce, P.porForce > 0.0), porOn);
+  let contactF = 1.0 - 0.8 * porI;
   var forV = vec2f(0.0);
   var nN = 0.0;
   var nK = 0.0;
@@ -878,7 +887,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
         // Mismo tipo celular y mismo cuerpo: se compactan más según su gen de cohesión (adhesión
         // diferencial: así el tipo más cohesivo se agrupa en dominios y ocupa su sitio).
         let sameT = mate && germMode && fateJ == fate;
-        let rr = (ri + RADIUS_K * sqrt(mj)) * select(1.0, 1.0 / (1.0 + 0.3 * P.typeCohesion * myCoh), sameT);
+        let rr = (ri + RADIUS_K * sqrt(mj)) * select(1.0, 1.0 / (1.0 + 0.3 * P.typeCohesion * myCoh), sameT) * select(1.0, 1.0 + 0.22 * porI, mate && porOn);
         let dist = sqrt(d2) + 1e-5;
         if (dist < rr) {
           // Dentro del mismo cuerpo, más rígidas: se tocan sin apilarse aunque la adhesión sea fuerte.
@@ -1099,11 +1108,12 @@ ${nnWGSL()}
   let ownBody = select(aux.z, bitcast<f32>(mt.x), alone);
   // RAUX = [contactos con el propio cuerpo, ganas de soltar a la hija, cuerpo (bits), presión]
   let mySz = unpack2x16float(bitcast<u32>(aux.w)).y;
-  cells[RAUX + i] = vec4f(kinTouch, bitcast<f32>(pack2x16float(vec2f(det, sInt))), ownBody, auxW(pressure, mySz));
+  // RAUX.x = contactos efectivos (con la porosidad): de ahí salen la exposición y la defensa en grupo.
+  cells[RAUX + i] = vec4f(kinTouch * contactF, bitcast<f32>(pack2x16float(vec2f(det, sInt))), ownBody, auxW(pressure, mySz));
   let herb = 1.0 - diet;
   // Superficie: rodeada por su propio cuerpo, toca menos medio y absorbe menos.
   // La absorbente es soma especializado en alimentarse: pide (y recibe) más nutrientes.
-  let expo = (1.0 - P.exposure * clamp(kinTouch / 6.0, 0.0, 1.0)) * (1.0 + 2.0 * P.somaBonus * myL.y);
+  let expo = (1.0 - P.exposure * clamp(kinTouch * contactF / 6.0, 0.0, 1.0)) * (1.0 + 2.0 * P.somaBonus * myL.y);
   atomicAdd(&atom[DEM + fi], u32(P.uptake * m * herb * herb * expo * DEMS));
 }
 
@@ -1719,6 +1729,7 @@ var<workgroup> wst: array<atomic<u32>, 80>;
   }
   outb[INSP + 46u] = bitcast<u32>(P.adultMin + P.adultSpan / (1.0 + exp(-gene(mt.w - 1u, 13u))));
   outb[INSP + 47u] = bitcast<u32>(tanhs(gene(mt.w - 1u, 14u)));
+  outb[INSP + 48u] = bitcast<u32>(1.0 / (1.0 + exp(-2.0 * gene(mt.w - 1u, 15u))));
 }
 `;
   }
@@ -2365,7 +2376,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
       f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = p.divPolarity ? 1 : 0; f[119] = p.polForce || 0;
-      f[120] = p.adultSpan || 300; f[121] = 0; f[122] = 0; f[123] = 0;
+      f[120] = p.adultSpan || 300; f[121] = p.porosity ? 1 : 0; f[122] = p.porForce || 0; f[123] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2432,6 +2443,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       for (let k = 8; k < 12; k++) g[k] = rand() * 2;
       for (let k = 12; k < 21; k++) g[k] = gauss() * 0.6;
       g[22] = gauss() * 0.8;   // gen 14: polaridad de división
+      g[23] = gauss() * 0.8;   // gen 15: porosidad del tejido
       g[21] = gauss();   // tamaño adulto (ciclo de vida): 15 + 300·sigmoide(gen)
       const s1 = 1.3 / Math.sqrt(NI), s2 = 1.6 / Math.sqrt(NH);
       for (let k = 8 * HB; k < 8 * OV; k++) g[k] = gauss() * s1;
@@ -2815,6 +2827,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
             body: u[28], n: counts.reduce((a, b) => a + b, 0), counts, funcs,
             cx: f[35], cy: f[36], adult: this.p.lifeCycle && this.p.germline ? f[46] : 0,
             polarity: this.p.divPolarity && this.p.germline ? f[47] : null,
+            porosity: this.p.porosity && this.p.germline ? f[48] : null,
             germline: !!this.p.germline, open: !!this.p.openFunctions, types: this.p.somaTypes || 1,
           };
         }

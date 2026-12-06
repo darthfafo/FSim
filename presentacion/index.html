@@ -176,18 +176,19 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
 .tickflow div::before { counter-increment: paso; content: counter(paso); display: block; font: 600 12px var(--mono); color: var(--mint); margin-bottom: 6px; }
 .tickflow b { display: block; color: var(--ink); font-size: 15px; margin-bottom: 2px; }
 @media (max-width: 900px) { .tickflow { grid-template-columns: repeat(2, 1fr); } }
-.genome { margin-top: 40px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.genome .bar { display: flex; height: 54px; font: 600 12px var(--mono); }
-.genome .bar span { display: grid; place-items: center; color: #07080c; text-align: center; padding: 0 6px; }
-.genome .rows { display: grid; grid-template-columns: 1fr; }
-.gene { display: grid; grid-template-columns: 190px 1fr 1.1fr; gap: 18px; padding: 16px 22px; border-top: 1px solid var(--line); align-items: start; }
-.gene:nth-child(odd) { background: rgba(255, 255, 255, 0.018); }
-.gene h4 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
-.gene h4 small { display: block; font: 12px var(--mono); color: var(--ink3); margin-top: 3px; font-weight: 400; }
-.gene p { margin: 0; font-size: 15px; color: var(--ink2); line-height: 1.5; }
-.gene .why { color: var(--ink3); }
-.gene .why b { color: var(--mint); font-weight: 600; }
-@media (max-width: 860px) { .gene { grid-template-columns: 1fr; gap: 6px; } }
+.gcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 26px; align-items: start; }
+.gcard { border: 1px solid var(--line); border-radius: var(--r); background: rgba(255, 255, 255, 0.025); overflow: hidden; position: relative; }
+.gcard::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--c); }
+.gtop { display: flex; gap: 12px; align-items: center; padding: 22px 22px 14px; }
+.gico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: color-mix(in srgb, var(--c) 14%, transparent); flex: none; }
+.gtop h4 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
+.gtop p { margin: 2px 0 0; font-size: 14px; color: var(--ink3); }
+.gcard dl { margin: 0; padding: 0 22px 18px; }
+.gcard dt { font-weight: 650; font-size: 15.5px; color: var(--ink); margin-top: 14px; }
+.gcard dd { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink2); }
+.gcard dd em { display: block; font-style: normal; color: var(--ink3); margin-top: 5px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--c) 60%, transparent); }
+.gcard dd b { color: var(--ink); font-weight: 600; }
+@media (max-width: 980px) { .gcards { grid-template-columns: 1fr; } }
 .earth { margin-top: 44px; display: grid; gap: 0; border-left: 2px solid rgba(255, 255, 255, 0.12); margin-left: 8px; }
 .era { position: relative; padding: 0 0 26px 30px; }
 .era::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--c, var(--mint)); box-shadow: 0 0 12px var(--c, var(--mint)); }
@@ -365,26 +366,41 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
       </div>
       <p class="sub rv" style="margin-top:20px">Una célula tarda del orden de 100 a 200 ticks en dividirse, así que en 6.000 ticks pasan unas 150 generaciones. <span style="color:var(--ink3)">¿Por qué pasos discretos? Porque así se pueden simular un millón de células en paralelo; con pasos chicos el resultado se parece al de un tiempo continuo.</span></p>
 
-      <h3 class="rv" style="margin:70px 0 0;font-size:26px;letter-spacing:-.02em">Un genoma: la receta que se hereda</h3>
-      <p class="sub rv" style="margin-top:10px">Cada célula lleva un genoma. Las de un mismo clon lo comparten, y al dividirse, más o menos 1 de cada 50 hijas recibe una copia con cambios chiquitos (y muy de vez en cuando, uno grande). Tiene tres partes:</p>
-      <div class="genome rv">
-        <div class="bar">
-          <span style="flex:9;background:var(--amber)">cabecera · 4</span>
-          <span style="flex:20;background:var(--violet)">genes de forma y función · 16</span>
-          <span style="flex:31;background:var(--mint)">red neuronal · ~950 pesos</span>
-        </div>
-        <div class="rows">
-          <div class="gene"><h4>Color de linaje<small>cabecera</small></h4><p>Un tono heredado que cambia muy poco al mutar. No hace nada, salvo que las células de colores parecidos se reconocen como parientes y no se muerden.</p><p class="why"><b>Por qué:</b> es como los «códigos de barras» de ADN que usan los biólogos para seguir linajes: un marcador neutral que muestra quién viene de quién.</p></div>
-          <div class="gene"><h4>Dieta<small>cabecera · de 0 a 1</small></h4><p>0 es herbívora (come del medio); 1 es carnívora (come mordiendo). Todo lo del medio también vale.</p><p class="why"><b>Por qué:</b> continua y no «sí o no», para que la depredación pueda aparecer de a poco, como cuando las primeras células empezaron a tragarse a otras.</p></div>
-          <div class="gene"><h4>Masa de división<small>cabecera</small></h4><p>A qué tamaño se divide la célula.</p><p class="why"><b>Por qué:</b> es el dilema clásico entre reproducirse rápido con hijas chicas o despacio con hijas robustas.</p></div>
-          <div class="gene"><h4>Velocidad máxima<small>cabecera</small></h4><p>Cuánto puede empujar al moverse.</p><p class="why"><b>Por qué:</b> moverse cuesta energía (crece con la velocidad al cuadrado): buscar comida o huir tiene precio.</p></div>
-          <div class="gene"><h4>Cohesión por tipo<small>genes 0 a 3</small></h4><p>Cuánto se pega cada tipo de célula (germen y tres tipos de soma) a las de su mismo tipo.</p><p class="why"><b>Por qué:</b> la adhesión diferencial de Steinberg: las más pegajosas quedan adentro y los tipos se ordenan solos en capas y dominios.</p></div>
-          <div class="gene"><h4>Funciones del soma<small>genes 4 a 12</small></h4><p>Para cada tipo de soma, cómo reparte su esfuerzo entre proteger, absorber y moverse.</p><p class="why"><b>Por qué:</b> en lugar de fijar oficios, dejamos que la evolución los invente. Especializarse rinde más que repartirse (convexidad de Michod), así aparecen especialistas.</p></div>
-          <div class="gene"><h4>Tamaño adulto<small>gen 13</small></h4><p>A qué tamaño el organismo empieza a soltar propágulos para fundar otros.</p><p class="why"><b>Por qué:</b> es el ciclo de vida de <em>Volvox</em>: crecer, madurar y recién ahí reproducirse. Subir su techo fue lo que permitió organismos de miles de células.</p></div>
-          <div class="gene"><h4>Polaridad<small>gen 14 · experimental</small></h4><p>Si el organismo crece por las puntas (lobulado) o desde adentro (compacto).</p><p class="why"><b>Por qué:</b> para probar si la forma se hereda. Cambia algo la forma de los organismos grandes, pero todavía no da ventajas claras.</p></div>
-          <div class="gene"><h4>Porosidad<small>gen 15</small></h4><p>Tejido poroso (el interior come, pero el organismo se defiende peor) o denso (se defiende mejor, pero el interior pasa hambre).</p><p class="why"><b>Por qué:</b> es el viejo problema de superficie y volumen. Fue la primera forma con ventaja medible: según el ambiente gana una u otra.</p></div>
-          <div class="gene"><h4>Red neuronal<small>24 → 24 → 14</small></h4><p>24 sentidos de entrada (energía, comida y su dirección, parientes, señales, daño, memoria…) y 14 acciones de salida (moverse, girar, pegarse, morder, compartir, emitir señales, dividirse, soltar a la hija, decidir si la hija es germen o soma y de qué tipo…).</p><p class="why"><b>Por qué:</b> no escribimos reglas de conducta. La red empieza al azar y lo que sirve se hereda; así el comportamiento también evoluciona, sin entrenamiento.</p></div>
-        </div>
+      <h3 class="rv" style="margin:70px 0 0;font-size:26px;letter-spacing:-.02em">El genoma: la receta que se hereda</h3>
+      <p class="sub rv" style="margin-top:10px">Cada célula lleva una receta que heredó de su madre. Cada ingrediente de la receta es un <strong>gen</strong>: un número que dice cómo es la célula. Cuando una célula se divide, la hija recibe una copia; de vez en cuando (más o menos 1 de cada 50 veces) la copia sale con algún cambio chiquito. Esos errores son la materia prima de la evolución: los que ayudan se quedan, los que no, desaparecen.</p>
+      <p class="sub rv" style="margin-top:14px">La receta tiene tres partes:</p>
+
+      <div class="gcards">
+        <article class="gcard rv" style="--c: var(--amber)">
+          <div class="gtop"><span class="gico">🧬</span><div><h4>Lo básico</h4><p>cómo vive cada célula, aunque esté sola</p></div></div>
+          <dl>
+            <dt>Color</dt><dd>Un color que pasa de madres a hijas. Las células de colores parecidos son parientes y no se muerden entre sí.<em>Así podemos ver a simple vista quién viene de quién.</em></dd>
+            <dt>Dieta</dt><dd>Va de «come del ambiente» (herbívora) a «come a otras» (carnívora), con todo lo del medio.<em>Al ser gradual, los depredadores pueden aparecer de a poco, como en la historia real.</em></dd>
+            <dt>Tamaño para dividirse</dt><dd>Hasta qué tamaño crece antes de partirse en dos.<em>El dilema de toda forma de vida: muchas hijas chicas y rápidas, o pocas grandes y fuertes.</em></dd>
+            <dt>Velocidad</dt><dd>Cuánto puede moverse.<em>Moverse sirve para buscar comida o escapar, pero gasta energía.</em></dd>
+          </dl>
+        </article>
+
+        <article class="gcard rv" style="--c: var(--violet)">
+          <div class="gtop"><span class="gico">🫧</span><div><h4>El cuerpo</h4><p>cómo se arma un organismo de muchas células</p></div></div>
+          <dl>
+            <dt>Oficios</dt><dd>En un organismo hay células que tienen hijas (el <b>germen</b>) y células que trabajan para el resto (el <b>soma</b>). Estos genes deciden a qué se dedica cada tipo de célula de trabajo: proteger, absorber comida o moverse.<em>No le asignamos oficios a nadie: la evolución los inventa.</em></dd>
+            <dt>Pegajosidad</dt><dd>Cuánto se pega cada tipo de célula a las de su mismo tipo.<em>Las que se pegan más quedan adentro, y los tipos se acomodan solos en capas, como en un embrión.</em></dd>
+            <dt>Tamaño adulto</dt><dd>Cuánto crece el organismo antes de empezar a tener «hijos» (grupitos de células que se van a fundar otro organismo).<em>Así se reproduce el alga <i>Volvox</i>: crece, madura y recién ahí suelta hijas.</em></dd>
+            <dt>Porosidad</dt><dd>Tejido apretado, que se defiende mejor, o esponjoso, donde las células de adentro comen mejor.<em>Es la primera forma que da ventaja: según el ambiente gana una u otra.</em></dd>
+            <dt>Crecimiento</dt><dd>Si el organismo crece por las puntas o desde adentro. Es experimental.<em>Para probar si la forma del cuerpo se hereda; todavía no da ventajas claras.</em></dd>
+          </dl>
+        </article>
+
+        <article class="gcard rv" style="--c: var(--mint)">
+          <div class="gtop"><span class="gico">🧠</span><div><h4>El cerebro</h4><p>cómo decide qué hacer</p></div></div>
+          <dl>
+            <dt>Una red neuronal chiquita</dt><dd>Recibe 24 <b>sentidos</b> y elige entre 14 <b>acciones</b>.</dd>
+            <dt>Sentidos</dt><dd>¿Tengo hambre? ¿Hay comida a la izquierda? ¿Tengo parientes cerca? ¿Me están mordiendo? ¿Qué señales químicas hay?</dd>
+            <dt>Acciones</dt><dd>Avanzar, girar, pegarme, morder, compartir comida, largar señales, dividirme, y decidir si mi hija se queda en el organismo y qué trabajo hace.</dd>
+            <dt>Cómo funciona</dt><dd>Son unos 950 números que dicen cuánto pesa cada sentido en cada decisión.<em>No escribimos reglas como «si tenés hambre, buscá comida». Las redes empiezan al azar y las que deciden bien dejan más hijas: el comportamiento también evoluciona.</em></dd>
+          </dl>
+        </article>
       </div>
 
       <h3 class="rv" style="margin:70px 0 0;font-size:26px;letter-spacing:-.02em">Como pasó en la Tierra</h3>

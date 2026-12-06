@@ -13,6 +13,9 @@
     gpu: {
       speed: { min: 1, max: 64, value: 8 },
       founders: { min: 8, max: 600, value: 160 },
+      // Arranque con pocas células por especie: el mundo tarda más en llenarse (~1000 ticks en vez de ~750)
+      // y conviven más linajes, sin perder la multicelularidad (ver la bitácora).
+      cellsPerFounder: 15,
       spawn: { count: 400, r: 12 },
       brush: { food: 22, kill: 18 },
       pickR: 10,
@@ -193,6 +196,7 @@
 
     $('speed').min = ui.speed.min; $('speed').max = ui.speed.max; $('speed').value = ui.speed.value;
     $('founders').min = ui.founders.min; $('founders').max = ui.founders.max; engine.p.founders = ui.founders.value;
+    if (ui.cellsPerFounder) engine.p.cellsPerFounder = ui.cellsPerFounder;
     syncSliders();
     buildTiles();
 
@@ -275,6 +279,7 @@
   }
   bindRange('speed', null, v => `${v} pasos/frame`, v => { state.stepsPerFrame = v; });
   bindRange('founders', 'founders', v => v, v => { engine.p.founders = v; });
+  bindRange('cellsPerFounder', 'cellsPerFounder', v => String(v), v => { engine.p.cellsPerFounder = v; });
   bindRange('fertility', 'fertility', v => `×${v.toFixed(2)}`, v => { engine.p.fertility = v; });
   bindRange('regen', 'regen', v => v.toFixed(3), v => { engine.p.regen = v; });
   bindRange('season', 'seasonAmp', v => (v === 0 ? 'sin estaciones' : `±${Math.round(v * 100)}%`), v => { engine.p.seasonAmp = v; });
@@ -391,7 +396,7 @@
     $('preset').value = pr.id;
     $('presetHint').textContent = pr.desc;
     const base = engine.kind === 'gpu' ? window.FSimGPU.GPU_DEFAULTS : window.FSim.DEFAULTS;
-    const keep = new Set(['seed', 'worldSize', 'founders', 'width', 'height', 'maxCells']);
+    const keep = new Set(['seed', 'worldSize', 'founders', 'cellsPerFounder', 'width', 'height', 'maxCells']);
     for (const k of Object.keys(base)) if (!keep.has(k)) engine.p[k] = base[k];
     for (const [k, v] of Object.entries(pr.p)) if (k in engine.p) engine.p[k] = v;
     syncSliders();

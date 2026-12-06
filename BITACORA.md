@@ -676,6 +676,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Con intercambio de vecinas y soma que se divide sólo en su sitio, aparecen tejidos de un mismo tipo en todas las semillas probadas.
 - Con el techo del tamaño adulto en 3.060, hay organismos de miles de células.
 - La porosidad del tejido es la primera forma con ventaja evolutiva medible: denso sin exposición, poroso con exposición.
+- Un arranque con menos células da más espacio al principio. Lo que importa es mantener muchas especies: 160 especies de 15 células llenan el mundo hacia los ~1000 ticks (antes ~750), con más linajes conviviendo y casi la misma multicelularidad. En cambio, 40 especies de 30 células llenan el mundo más tarde pero pierden los organismos complejos, porque con pocos genomas al azar es raro que alguno sepa formarlos.
 
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 

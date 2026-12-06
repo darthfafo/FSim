@@ -125,6 +125,10 @@
             <label for="founders" title="Se aplica al reiniciar">Especies fundadoras <span class="muted">(al reiniciar)</span> <output id="foundersOut"></output></label>
             <input id="founders" type="range" min="2" max="40" step="1" value="14">
           </div>
+          <div class="field gpu-only" hidden>
+            <label for="cellsPerFounder" title="Cuántas células tiene cada especie al empezar. Con pocas, el mundo tarda más en llenarse y al principio hay espacio libre para que las colonias se expandan y compitan">Células por especie <span class="muted">(al reiniciar)</span> <output id="cellsPerFounderOut"></output></label>
+            <input id="cellsPerFounder" type="range" min="5" max="250" step="5" value="15">
+          </div>
         </section>
 
         <section class="group">

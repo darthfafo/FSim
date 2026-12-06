@@ -26,7 +26,7 @@
   // Red: 24 entradas → 24 ocultas (tanh) → 14 salidas. Pesos en f16, en bloques
   // vec4<u32> de 8 pesos: [cabecera] [genes de forma y función ×2] [24 filas × 3 bloques] [14 filas × 3] [sesgos ×2]
   const NI = 24, NH = 24, NO = 14;
-  const HB = 3;                 // bloques antes de la red: identidad + 16 genes de cohesión y funciones
+  const HB = 4;                 // bloques antes de la red: identidad + 24 genes de forma, función y estrategia
   const OV = HB + 3 * NH;       // primer bloque de la capa de salida
   const BV = OV + 3 * NO;       // bloques de sesgos
   const GV = BV + 2;            // bloques vec4<u32> por genoma
@@ -41,6 +41,8 @@
     512: { MAX: 1 << 18, GMAX: 2048 },
     768: { MAX: 1 << 19, GMAX: 4096 },
     1024: { MAX: 1 << 20, GMAX: 8192 },
+    // Mundo grande: el mismo tope de células que 1024 en cuatro veces la superficie (menos denso).
+    2048: { MAX: 1 << 20, GMAX: 8192 },
   };
 
   const GPU_DEFAULTS = {
@@ -115,6 +117,15 @@
     adultSpan: 300,
     porosity: false,      // gen 15: tejido poroso (el interior come, defensa débil) o denso (defensa fuerte, el interior pasa hambre)
     porForce: 0,          // (laboratorio) porosidad fija para todos, en lugar del gen 15       // margen heredable del tamaño adulto: adulto = adultMin + adultSpan · sigmoide(gen 13)
+    resources: false,     // recursos múltiples: luz (con sombra), nutrientes y restos; genes 16–18 = estrategia
+    lightFlux: 0.25,      // luz por casilla de campo y tick (se reparte entre las que la piden: sombra)
+    lightBands: 0.85,     // 0 = luz pareja; 1 = una franja iluminada y una oscura (aguas someras y profundas)
+    detDecay: 0.0003,     // fracción de los restos que se mineraliza por tick y vuelve como nutriente
+    detFrac: 0.85,        // fracción de lo que deja una célula muerta que queda como restos (el resto, nutriente)
+    detYield: 1,          // energía por unidad de restos (frente a 1 de los nutrientes)
+    detDiff: 0.3,         // difusión de los restos relativa a la de los nutrientes (se esparcen más despacio)
+    tradeoff: 2,          // compromiso entre estrategias: rendimiento = reparto^k (k > 1: especializarse rinde)
+    cycleMin: 0,          // ciclo celular: ticks mínimos entre dos divisiones de una célula (0 = sin mínimo)
     divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
     patchPow: 2,          // contraste de las manchas fértiles (más alto = islas)
@@ -149,11 +160,19 @@
     { value: 'signals', label: 'Señales', hint: 'Magenta = emite A (corto alcance) · Cian = emite B (largo alcance).' },
     { value: 'state', label: 'Estado', hint: 'Color = estado de la red de cada célula (memoria y salidas). Revela capas y tipos celulares dentro de una colonia.' },
     { value: 'body', label: 'Cuerpo', hint: 'Cada organismo con su propio tono dentro del color de su linaje. El borde (pocas vecinas del mismo cuerpo) brilla más. Útil con el modo cuerpos.' },
+    { value: 'trophic', label: 'Estrategia', hint: 'Cómo se alimenta cada célula (con recursos múltiples): verde = luz · azul = nutrientes · ocre = restos · rojo = caza. Las mezclas, en tonos intermedios.' },
     { value: 'celltype', label: 'Tipos', hint: 'Tipo celular (con línea germinal): gris = célula suelta · ámbar = germen de un organismo · azul = coraza · verde = absorbente · magenta = motora. Sin línea germinal, el linaje en tenue.' },
   ];
 
-  const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5, celltype: 6 };
+  const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5, celltype: 6, trophic: 7 };
   const CELL_TYPES = ['germen', 'soma · coraza (menos daño)', 'soma · absorbente (más nutrientes)', 'soma · motora (más velocidad)'];
+
+  // Reparto de la estrategia de alimentación en palabras: «luz 70 % · nutrientes 20 % · restos 10 %».
+  function strategyText(ta) {
+    const names = ['luz', 'nutrientes', 'restos'];
+    return ta.map((v, k) => [v, names[k]]).sort((x, y) => y[0] - x[0]).filter(([v]) => v >= 0.08)
+      .map(([v, n]) => `${n} ${Math.round(v * 100)} %`).join(' · ');
+  }
 
   function mulberry32(a) {
     return function () {
@@ -201,13 +220,16 @@
     // atom (u32 atómicos)
     L.DMG = 0; L.XFER = MAX; L.BINC = 2 * MAX; L.DEM = L.BINC + NB; L.DEP = L.DEM + FN;
     L.SDEP = L.DEP + FN; L.GREF = L.SDEP + 2 * SN; L.GACC = L.GREF + GMAX; L.CTRL = L.GACC + GMAX * 8;
-    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 16; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.SWP = L.MINI + 4 * MN * MN; L.ATOM_N = L.SWP + MAX;
+    L.STATS = L.CTRL + CTRL_N; L.PICK = L.STATS + STATS_N; L.CC = L.PICK + 16; L.CCS = L.CC + MAX; L.BMX = L.CCS + MAX; L.MINI = L.BMX + MAX; L.SWP = L.MINI + 4 * MN * MN;
+    L.DEML = L.SWP + MAX; L.DEMD = L.DEML + FN; L.DEPD = L.DEMD + FN; L.ATOM_N = L.DEPD + FN;
     // lists (u32)
     L.FREE = 0; L.BREQ = MAX; L.GFREE = L.BREQ + BCAP;
     L.GALLOC = L.GFREE + GMAX; L.BSTART = L.GALLOC + GMAX; L.CKEY = L.BSTART + NB + 1;
     L.LISTS_N = L.CKEY + MAX;
     // field (f32)
-    L.FOOD = 0; L.FTMP = FN; L.SHR = 2 * FN; L.SIG = 3 * FN; L.STMP = L.SIG + 2 * SN; L.FIELD_N = L.STMP + 2 * SN;
+    L.FOOD = 0; L.FTMP = FN; L.SHR = 2 * FN; L.SIG = 3 * FN; L.STMP = L.SIG + 2 * SN;
+    // recursos múltiples: parte de luz recibida, restos (y su copia) y parte de restos recibida
+    L.LSHR = L.STMP + 2 * SN; L.DET = L.LSHR + FN; L.DTMP = L.DET + FN; L.DSHR = L.DTMP + FN; L.FIELD_N = L.DSHR + FN;
     // out (u32)
     L.SAMP = 0; L.INSP = SAMPLE_N * TS; L.GSUM = L.INSP + INSP_N; L.OUT_N = L.GSUM + GMAX * GSUM_N;
     return L;
@@ -282,6 +304,13 @@ const FTMP: u32 = ${L.FTMP}u;
 const SHR: u32 = ${L.SHR}u;
 const SIG: u32 = ${L.SIG}u;
 const STMP: u32 = ${L.STMP}u;
+const LSHR: u32 = ${L.LSHR}u;
+const DET: u32 = ${L.DET}u;
+const DTMP: u32 = ${L.DTMP}u;
+const DSHR: u32 = ${L.DSHR}u;
+const DEML: u32 = ${L.DEML}u;
+const DEMD: u32 = ${L.DEMD}u;
+const DEPD: u32 = ${L.DEPD}u;
 const SAMP: u32 = ${L.SAMP}u;
 const INSP: u32 = ${L.INSP}u;
 const GV: u32 = ${GV}u;
@@ -341,7 +370,9 @@ struct Params {
   lifeCycle: f32, adultMin: f32, fragmentation: f32, mateStiffness: f32,
   depthInput: f32, hetSlide: f32, homoAdh: f32, swapRate: f32,
   somaDivs: f32, somaAtSite: f32, divPolarity: f32, polForce: f32,
-  adultSpan: f32, porosity: f32, porForce: f32, pad11: f32,
+  adultSpan: f32, porosity: f32, porForce: f32, cycleMin: f32,
+  resources: f32, lightFlux: f32, lightBands: f32, detDecay: f32,
+  detFrac: f32, tradeoff: f32, detDiff: f32, detYield: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -422,6 +453,22 @@ fn idFromGenome(g: u32) -> vec4f {
 fn dot8(v: vec4u, a: vec4f, b: vec4f) -> f32 {
   return dot(vec4f(unpack2x16float(v.x), unpack2x16float(v.y)), a)
        + dot(vec4f(unpack2x16float(v.z), unpack2x16float(v.w)), b);
+}
+// Lo que una célula percibe como alimento en una casilla: mezcla de nutrientes, restos y luz
+// según su estrategia (la luz, llevada a la escala de los nutrientes).
+fn eatField(k: u32, eff: vec3f) -> f32 {
+  var v = eff.y * field[FOOD + k];
+  if (P.resources > 0.5) { v += eff.z * field[DET + k] + eff.x * lightAt(k) * 0.5 * P.foodCap / max(P.lightFlux, 1e-3); }
+  return v;
+}
+fn eatGrad(idx: u32, eff: vec3f) -> vec2f {
+  let n = FW;
+  let x = idx % n; let y = idx / n;
+  let l = select(x - 1u, n - 1u, x == 0u);
+  let r = select(x + 1u, 0u, x == n - 1u);
+  let u = select(y - 1u, n - 1u, y == 0u);
+  let d = select(y + 1u, 0u, y == n - 1u);
+  return vec2f(eatField(y * n + r, eff) - eatField(y * n + l, eff), eatField(d * n + x, eff) - eatField(u * n + x, eff));
 }
 // Gradiente centrado en una rejilla toroidal cuadrada de lado n.
 fn grad(base: u32, n: u32, idx: u32) -> vec2f {
@@ -1000,7 +1047,10 @@ fn thinkCell(i: u32, thinkNow: bool) {
     let fwd = vec2f(cos(th), sin(th));
     let lft = vec2f(-fwd.y, fwd.x);
     let fScale = 2.0 / (P.foodCap + 1e-3);
-    let fG = grad(FOOD, FW, fi) * fScale * 4.0;
+    // Con recursos múltiples cada célula «huele» lo que come: nutrientes, restos o luz, en la
+    // proporción de su estrategia. Si no, sólo nutrientes.
+    let effS = select(vec3f(0.0, 1.0, 0.0), pow(trophicAlloc(g), vec3f(P.tradeoff)), P.resources > 0.5);
+    let fG = eatGrad(fi, effS) * fScale * 4.0;
     let aC = field[SIG + si];
     let bC = field[SIG + SN + si];
     let aG = grad(SIG, SW, si) * 2.0;
@@ -1008,7 +1058,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
     let kv = kinV / (length(kinV) + 1.0);
     let fv = forV / (length(forV) + 1.0);
 
-    let i0 = vec4f(1.0, clamp(e / m, -1.0, 2.0) - 0.5, m / idv.z, tanhs(field[FOOD + fi] * fScale));
+    let i0 = vec4f(1.0, clamp(e / m, -1.0, 2.0) - 0.5, m / idv.z, tanhs(eatField(fi, effS) * fScale));
     let i1 = vec4f(tanhs(dot(fG, fwd)), tanhs(dot(fG, lft)), nN / 8.0, select(0.0, nK / nN, nN > 0.0));
     let i2 = vec4f(dot(kv, fwd), dot(kv, lft), dot(fv, fwd), dot(fv, lft));
     let i3 = vec4f(tanhs(aC * 0.5), tanhs(dot(aG, fwd)), tanhs(dot(aG, lft)), tanhs(bC * 0.5));
@@ -1113,8 +1163,20 @@ ${nnWGSL()}
   let herb = 1.0 - diet;
   // Superficie: rodeada por su propio cuerpo, toca menos medio y absorbe menos.
   // La absorbente es soma especializado en alimentarse: pide (y recibe) más nutrientes.
-  let expo = (1.0 - P.exposure * clamp(kinTouch * contactF / 6.0, 0.0, 1.0)) * (1.0 + 2.0 * P.somaBonus * myL.y);
-  atomicAdd(&atom[DEM + fi], u32(P.uptake * m * herb * herb * expo * DEMS));
+  let absorbF = 1.0 + 2.0 * P.somaBonus * myL.y;
+  let expo = (1.0 - P.exposure * clamp(kinTouch * contactF / 6.0, 0.0, 1.0)) * absorbF;
+  let feed = P.uptake * m * herb * herb;
+  if (P.resources > 0.5) {
+    // Recursos múltiples: pide de cada recurso según su estrategia, con rendimiento convexo
+    // (reparto^k): especializarse rinde más que repartirse. La luz no depende de estar rodeada
+    // (llega de arriba), pero se reparte entre todas las de la casilla: eso es la sombra.
+    let eff = pow(trophicAlloc(g), vec3f(P.tradeoff));
+    atomicAdd(&atom[DEML + fi], u32(feed * absorbF * eff.x * DEMS));
+    atomicAdd(&atom[DEM + fi], u32(feed * expo * eff.y * DEMS));
+    atomicAdd(&atom[DEMD + fi], u32(feed * expo * eff.z * DEMS));
+  } else {
+    atomicAdd(&atom[DEM + fi], u32(feed * expo * DEMS));
+  }
 }
 
 // ── Reparto justo de nutrientes ──────────────────────────────────────────────
@@ -1126,6 +1188,17 @@ ${nnWGSL()}
   let take = min(f, d);
   field[FOOD + k] = f - take;
   field[SHR + k] = select(0.0, take / max(d, 1e-9), d > 0.0);
+  if (P.resources > 0.5) {
+    // Luz: no se acumula; cada tick llega lightAt y se reparte (si sobra, se pierde).
+    let dl = f32(takeAtom(DEML + k)) / DEMS;
+    field[LSHR + k] = select(0.0, min(lightAt(k), dl) / max(dl, 1e-9), dl > 0.0);
+    // Restos: se agotan como los nutrientes.
+    let dd = f32(takeAtom(DEMD + k)) / DEMS;
+    let fd = field[DET + k];
+    let td = min(fd, dd);
+    field[DET + k] = fd - td;
+    field[DSHR + k] = select(0.0, td / max(dd, 1e-9), dd > 0.0);
+  }
 }
 
 // ── Metabolismo, muerte y petición de división ───────────────────────────────
@@ -1143,8 +1216,15 @@ ${nnWGSL()}
   var e = body.y;
   let herb = 1.0 - idv.y;
   let mfate = select(0u, mt.z >> 30u, P.germline > 0.5 && P.bodies > 0.5);
-  let expo = (1.0 - P.exposure * clamp(cells[RAUX + i].x / 6.0, 0.0, 1.0)) * (1.0 + 2.0 * P.somaBonus * funcLevels(mt.w - 1u, mfate, P.openFunctions > 0.5).y);
-  e += P.uptake * m * herb * herb * expo * field[SHR + fi] * P.foodYield;
+  let absorbF = 1.0 + 2.0 * P.somaBonus * funcLevels(mt.w - 1u, mfate, P.openFunctions > 0.5).y;
+  let expo = (1.0 - P.exposure * clamp(cells[RAUX + i].x / 6.0, 0.0, 1.0)) * absorbF;
+  let feed = P.uptake * m * herb * herb * P.foodYield;
+  if (P.resources > 0.5) {
+    let eff = pow(trophicAlloc(mt.w - 1u), vec3f(P.tradeoff));
+    e += feed * (absorbF * eff.x * field[LSHR + fi] + expo * (eff.y * field[SHR + fi] + eff.z * P.detYield * field[DSHR + fi]));
+  } else {
+    e += feed * expo * field[SHR + fi];
+  }
   e += f32(takeAtom(XFER + i)) / FX;
   let dmg = f32(takeAtom(DMG + i)) / FX;
   var killed = false;
@@ -1178,7 +1258,13 @@ ${nnWGSL()}
     atomicAdd(&atom[CTRL + C_DEATHS], 1u);
     if (killed) { atomicAdd(&atom[CTRL + C_KILLS], 1u); }
     atomicSub(&atom[GREF + mt.w - 1u], 1u);
-    atomicAdd(&atom[DEP + fi], u32((max(m, 0.0) + max(e, 0.0)) * P.recycle * FX));
+    // Lo que deja al morir: con recursos múltiples, casi todo queda como restos (que se mineralizan
+    // despacio); si no, vuelve directo como nutriente.
+    // (El cuerpo entero queda como restos; la fracción recycle sólo se pierde al pasar directo a nutriente.)
+    let dead = max(m, 0.0) + max(e, 0.0);
+    let toDet = select(0.0, P.detFrac, P.resources > 0.5);
+    atomicAdd(&atom[DEP + fi], u32(dead * P.recycle * (1.0 - toDet) * FX));
+    if (toDet > 0.0) { atomicAdd(&atom[DEPD + fi], u32(dead * toDet * FX)); }
     return;
   }
   cells[RA + i] = nb;
@@ -1188,7 +1274,8 @@ ${nnWGSL()}
   let crowded = P.crowdLimit > 0.0 && unpack2x16float(bitcast<u32>(cells[RAUX + i].w)).x > P.crowdLimit;
   // El soma sólo se divide si le quedan divisiones (bits 26–29): crece en su sitio, como un tejido.
   let somaLeft = (mt.z >> 26u) & 15u;
-  if (m >= idv.z && cells[ROUT + i].w > 0.25 && !crowded && (!isSoma || somaLeft > 0u)) {
+  // Ciclo celular: una célula recién dividida (o nacida) espera cycleMin ticks antes de volver a dividirse.
+  if (m >= idv.z && cells[ROUT + i].w > 0.25 && !crowded && (!isSoma || somaLeft > 0u) && age >= P.cycleMin) {
     let r = atomicAdd(&atom[CTRL + C_BIRTH], 1u);
     if (r < BCAP) { lists[BREQ + r] = i; }
   }
@@ -1349,7 +1436,12 @@ fn capacityAt(k: u32) -> f32 {
 }
 
 @compute @workgroup_size(${WG}) fn foodInit(@builtin(global_invocation_id) gid: vec3u) {
-  if (gid.x < FN) { field[FOOD + gid.x] = capacityAt(gid.x); }
+  if (gid.x < FN) {
+    field[FOOD + gid.x] = capacityAt(gid.x);
+    // Con recursos múltiples el mundo arranca con un sedimento orgánico parejo: sin él, las
+    // descomponedoras fundadoras se mueren de hambre antes de que haya muertos.
+    field[DET + gid.x] = select(0.0, 0.4 * P.foodCap * P.fertility, P.resources > 0.5);
+  }
 }
 
 @compute @workgroup_size(${WG}) fn foodUpdate(@builtin(global_invocation_id) gid: vec3u) {
@@ -1362,6 +1454,33 @@ fn capacityAt(k: u32) -> f32 {
   let cap = capacityAt(k);
   f += P.regen * (cap - f) * mix(1.0, min(f / max(cap, 1e-3), 1.0) + 0.02, P.regenLogistic);
   field[FTMP + k] = max(f, 0.0);
+}
+
+// Luz que llega a una casilla por tick: franja iluminada y franja oscura (aguas someras y profundas)
+// que siguen a las estaciones. Se reparte entre las células que la piden (sombra).
+fn lightAt(k: u32) -> f32 {
+  let t = f32(tickNow());
+  let y = (f32(k / FW) + 0.5) * FOODRES;
+  let band = 0.5 + 0.5 * cos(6.2831853 * y / P.H);
+  let season = 1.0 + P.seasonAmp * sin(6.2831853 * t / P.seasonPeriod);
+  return P.lightFlux * season * (1.0 - P.lightBands + P.lightBands * band);
+}
+
+// Restos: se difunden poco y se mineralizan despacio (vuelven al campo de nutrientes).
+@compute @workgroup_size(${WG}) fn detUpdate(@builtin(global_invocation_id) gid: vec3u) {
+  let k = gid.x;
+  if (k >= FN) { return; }
+  let c = field[DET + k];
+  var d = c + P.diffusion * P.detDiff * (lap(DET, FW, k) - c);
+  d += f32(takeAtom(DEPD + k)) / FX;
+  let rate = select(1.0, P.detDecay, P.resources > 0.5);
+  let mineral = rate * max(d, 0.0);
+  if (mineral > 0.0) { atomicAdd(&atom[DEP + k], u32(mineral * FX)); }
+  field[DTMP + k] = max(d - mineral, 0.0);
+}
+
+@compute @workgroup_size(${WG}) fn detCopy(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x < FN) { field[DET + gid.x] = field[DTMP + gid.x]; }
 }
 
 @compute @workgroup_size(${WG}) fn foodCopy(@builtin(global_invocation_id) gid: vec3u) {
@@ -1547,6 +1666,15 @@ var<workgroup> wst: array<atomic<u32>, 80>;
           atomicAdd(&wst[66u], u32(sz * 0.25));
         }
         if (P.germline > 0.5) { atomicAdd(&wst[67u + (mt.z >> 30u)], 1u); }
+      }
+      // 72–75: estrategia dominante (recursos múltiples): luz, nutrientes, restos, caza.
+      if (P.resources > 0.5) {
+        if (cells[RID + i].y >= 0.4) { atomicAdd(&wst[75u], 1u); }
+        else {
+          let a = trophicAlloc(mt.w - 1u);
+          let ks = select(select(2u, 1u, a.y >= a.z), 0u, a.x >= a.y && a.x >= a.z);
+          atomicAdd(&wst[72u + ks], 1u);
+        }
       }
     }
   }
@@ -1737,6 +1865,10 @@ var<workgroup> wst: array<atomic<u32>, 80>;
   outb[INSP + 46u] = bitcast<u32>(P.adultMin + P.adultSpan / (1.0 + exp(-gene(mt.w - 1u, 13u))));
   outb[INSP + 47u] = bitcast<u32>(tanhs(gene(mt.w - 1u, 14u)));
   outb[INSP + 48u] = bitcast<u32>(1.0 / (1.0 + exp(-2.0 * gene(mt.w - 1u, 15u))));
+  let ta = trophicAlloc(mt.w - 1u);
+  outb[INSP + 49u] = bitcast<u32>(ta.x);
+  outb[INSP + 50u] = bitcast<u32>(ta.y);
+  outb[INSP + 51u] = bitcast<u32>(ta.z);
 }
 `;
   }
@@ -1762,6 +1894,11 @@ fn funcLevels(g: u32, t: u32, open: bool) -> vec3f {
   let b = 4u + 3u * (t - 1u);
   let w = max(vec3f(gene(g, b), gene(g, b + 1u), gene(g, b + 2u)), vec3f(0.0)) + vec3f(0.02);
   return pow(w / (w.x + w.y + w.z), vec3f(1.5));
+}
+// Estrategia de alimentación (recursos múltiples, genes 16–18): reparto entre luz, nutrientes y restos.
+fn trophicAlloc(g: u32) -> vec3f {
+  let w = max(vec3f(gene(g, 16u), gene(g, 17u), gene(g, 18u)), vec3f(0.0)) + vec3f(0.02);
+  return w / (w.x + w.y + w.z);
 }
 fn hsv(h: f32, s: f32, v: f32) -> vec3f {
   let k = vec3f(1.0, 2.0 / 3.0, 1.0 / 3.0);
@@ -1829,6 +1966,13 @@ fn colorOf(mode: u32, gl: bool, open: bool, ii: u32, body: vec4f, idv: vec4f) ->
         c = c / max(max(c.x, max(c.y, c.z)), 1.0);
       }
     } else { c = hsv(idv.x, 0.5, 0.45); }
+  } else if (mode == 7u) {
+    // Estrategia: verde = luz · azul = nutrientes · ocre = restos · rojo = caza (dieta carnívora).
+    let a = pow(trophicAlloc(metaB[ii].w - 1u), vec3f(2.0));
+    let k = a / max(max(a.x, max(a.y, a.z)), 1e-3);
+    var hc = k.x * vec3f(0.25, 0.95, 0.2) + k.y * vec3f(0.15, 0.5, 1.0) + k.z * vec3f(0.95, 0.6, 0.12);
+    hc = hc / max(max(hc.x, max(hc.y, hc.z)), 1.0);
+    c = mix(hc, vec3f(1.0, 0.12, 0.1), clamp((idv.y - 0.15) / 0.4, 0.0, 1.0));
   } else {
     let a = cells[RACT + ii];
     c = vec3f(0.06) + a.x * vec3f(1.0, 0.15, 0.75) + a.y * vec3f(0.1, 0.85, 1.0);
@@ -1852,6 +1996,7 @@ struct RP {
   cursorColor: vec4f,
   rs: f32, highlight: u32, texW: f32, texH: f32,
   bloom: f32, germ: f32, openF: f32, selBody: u32,
+  resources: f32, lightBands: f32, rpad0: f32, rpad1: f32,
 };
 @group(0) @binding(0) var<uniform> R: RP;
 @group(0) @binding(1) var<storage, read> cells: array<vec4f>;
@@ -2017,6 +2162,13 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     let fy = min(u32(w.y / FOODRES), FW - 1u);
     let v = min(field[FOOD + fy * FW + fx] * R.foodScale, 1.2);
     c += v * vec3f(0.04, 0.13, 0.11);
+    if (R.resources > 0.5) {
+      // Restos (pardo) y franja iluminada (un velo cálido): las regiones del mundo.
+      let dv = min(field[DET + fy * FW + fx] * R.foodScale * 2.0, 1.2);
+      c += dv * vec3f(0.12, 0.07, 0.02);
+      let band = 0.5 + 0.5 * cos(6.2831853 * w.y / R.H);
+      c += (1.0 - R.lightBands + R.lightBands * band) * vec3f(0.035, 0.03, 0.008);
+    }
   }
   if (R.showSig == 1u) {
     let sx = min(u32(w.x / SIGRES), SW - 1u);
@@ -2047,7 +2199,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
     ['orderInit', WG], ['gather0', WG], ['put0', WG], ['gather1', WG], ['put1', WG], ['gather2', WG], ['put2', WG],
     ['gather3', WG], ['put3', WG], ['freeRebuild', WG], ['shareFood', WG], ['metabolism', WG],
     ['births', WG], ['commit', 1], ['genomeGC', WG], ['foodInit', WG], ['foodUpdate', WG],
-    ['foodCopy', WG], ['sigUpdate', WG], ['sigCopy', WG], ['allocGenome', 1], ['spawn', WG],
+    ['foodCopy', WG], ['detUpdate', WG], ['detCopy', WG], ['sigUpdate', WG], ['sigCopy', WG], ['allocGenome', 1], ['spawn', WG],
     ['spawnCommit', 1], ['killArea', WG], ['addFood', WG], ['clearStats', WG], ['stats', WG],
     ['sampleCells', WG], ['pickClear', 1], ['pickFind', WG], ['pickBig', WG], ['pickResolve', 1], ['orgAccum', WG], ['pickWrite', 1],
     ['clearGacc', WG], ['genomeAccum', WG], ['genomeSummary', WG],
@@ -2066,9 +2218,9 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const lim = adapter.limits;
       // El mundo más grande que entra en los límites de esta GPU (los celulares suelen admitir 512).
       const fits = sz => NREG * WORLDS[sz].MAX * 16 <= Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize);
-      const maxWorld = [1024, 768, 512].find(fits);
+      const maxWorld = [2048, 1024, 768, 512].find(fits);
       if (!maxWorld) throw new Error(`la GPU sólo admite buffers de ${Math.round(lim.maxStorageBufferBindingSize / 1048576)} MB`);
-      if (!WORLDS[worldSize] || worldSize > maxWorld) worldSize = Math.min(worldSize || maxWorld, maxWorld);
+      if (!WORLDS[worldSize] || worldSize > maxWorld) worldSize = Math.min(WORLDS[worldSize] ? worldSize : GPU_DEFAULTS.worldSize, maxWorld);
       const features = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
       const device = await adapter.requestDevice({
         requiredFeatures: features,
@@ -2109,10 +2261,10 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(124 * 4);
+      this.uData = new ArrayBuffer(132 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
-      this.rData = new ArrayBuffer(36 * 4);
+      this.rData = new ArrayBuffer(40 * 4);
       this.rf = new Float32Array(this.rData);
       this.ru = new Uint32Array(this.rData);
       device.lost.then(info => {
@@ -2143,8 +2295,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(124 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
-        runiform: mk(36 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
+        uniform: mk(132 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        runiform: mk(40 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
         atom: mk(L.ATOM_N * 4, S | CD | CS, 'atom'),
@@ -2383,7 +2535,9 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[108] = p.lifeCycle ? 1 : 0; f[109] = p.adultMin || 15; f[110] = p.fragmentation ? 1 : 0; f[111] = p.mateStiffness || 0;
       f[112] = p.depthInput ? 1 : 0; f[113] = p.hetSlide || 0; f[114] = p.homoAdh || 0; f[115] = p.swapRate || 0;
       f[116] = p.somaDivs || 0; f[117] = p.somaAtSite ? 1 : 0; f[118] = p.divPolarity ? 1 : 0; f[119] = p.polForce || 0;
-      f[120] = p.adultSpan || 300; f[121] = p.porosity ? 1 : 0; f[122] = p.porForce || 0; f[123] = 0;
+      f[120] = p.adultSpan || 300; f[121] = p.porosity ? 1 : 0; f[122] = p.porForce || 0; f[123] = p.cycleMin || 0;
+      f[124] = p.resources ? 1 : 0; f[125] = p.lightFlux ?? 0.25; f[126] = p.lightBands ?? 0.85; f[127] = p.detDecay ?? 0.0003;
+      f[128] = p.detFrac ?? 0.85; f[129] = p.tradeoff || 2; f[130] = p.detDiff ?? 0.3; f[131] = p.detYield ?? 1;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2427,6 +2581,11 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.dispatch(pass, 'births', BCAP);
       this.dispatch(pass, 'commit', 1);
       this.dispatch(pass, 'genomeGC', L.GMAX);
+      if (this.p.resources || this.detDirty) {
+        this.dispatch(pass, 'detUpdate', L.FN);
+        this.dispatch(pass, 'detCopy', L.FN);
+        this.detDirty = !!this.p.resources;
+      }
       this.dispatch(pass, 'foodUpdate', L.FN);
       this.dispatch(pass, 'foodCopy', L.FN);
       this.dispatch(pass, 'sigUpdate', 2 * L.SN);
@@ -2452,6 +2611,8 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       g[22] = gauss() * 0.8;   // gen 14: polaridad de división
       g[23] = gauss() * 0.8;   // gen 15: porosidad del tejido
       g[21] = gauss();   // tamaño adulto (ciclo de vida): 15 + 300·sigmoide(gen)
+      // Bloque 3 (genes 16–23): estrategia de alimentación [luz, nutrientes, restos]; el resto, libre.
+      for (let k = 24; k < 27; k++) g[k] = gauss() * 0.8;
       const s1 = 1.3 / Math.sqrt(NI), s2 = 1.6 / Math.sqrt(NH);
       for (let k = 8 * HB; k < 8 * OV; k++) g[k] = gauss() * s1;
       for (let k = 8 * OV; k < 8 * BV; k++) g[k] = gauss() * s2;
@@ -2699,6 +2860,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         : cam.zoom < 2.5 ? Math.min(1, Math.max(0.5, 1100 / big)) : 1;
       f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = p.openFunctions ? 1 : 0;
       u[35] = sel && sel.body != null ? sel.body >>> 0 : 0xFFFFFFFF;
+      f[36] = p.resources ? 1 : 0; f[37] = p.lightBands ?? 0.85; f[38] = 0; f[39] = 0;
       this.pointMode = pointMode;
       if (rs !== this.lastRs) { this.lastRs = rs; f[4] = 0; }
       f[28] = rs; u[29] = this.highlight == null ? 0xFFFFFFFF : this.highlight;
@@ -2759,6 +2921,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         orgSizeCell: a[s + 63] ? (a[s + 66] * 4) / a[s + 63] : 0,
         fates: [a[s + 67], a[s + 68], a[s + 69], a[s + 70]],
         reserve: n ? a[s + 71] / 100 / n : 0,
+        strategies: this.p.resources ? [a[s + 72], a[s + 73], a[s + 74], a[s + 75]] : null,
         genomes: this.L.GMAX - a[8],
         births: a[5], deaths: a[6], kills: a[7], swaps: a[12], swapTries: a[13],
         season: this.season(),
@@ -2826,6 +2989,11 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           { label: 'Clones vivos', text: desc.clones.toLocaleString('es-ES') },
           { label: 'Memoria 2', text: f[15].toFixed(2) },
         ];
+        if (this.p.resources) {
+          const ta = [f[49], f[50], f[51]];
+          desc.strategy = { light: ta[0], nutrients: ta[1], detritus: ta[2] };
+          desc.extra.push({ label: 'Estrategia', text: strategyText(ta) });
+        }
         if (this.p.bodies) desc.extra.push({ label: 'Organismo', text: `#${u[28]} · ${u[29].toLocaleString('es-ES')} ${u[29] === 1 ? 'célula' : 'células'}` });
         if (this.p.bodies) {
           const counts = Array.from(u.subarray(31, 35));
@@ -2835,6 +3003,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
             cx: f[35], cy: f[36], adult: this.p.lifeCycle && this.p.germline ? f[46] : 0,
             polarity: this.p.divPolarity && this.p.germline ? f[47] : null,
             porosity: this.p.porosity && this.p.germline ? f[48] : null,
+            strategy: this.p.resources ? strategyText([f[49], f[50], f[51]]) : null,
             germline: !!this.p.germline, open: !!this.p.openFunctions, types: this.p.somaTypes || 1,
           };
         }

@@ -54,6 +54,11 @@
       p: { bodies: true, bond: 0.6, adhesion: 1.5, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8 },
     },
     {
+      id: 'nichos', label: 'Nichos', gpuOnly: true, view: 'trophic',
+      desc: 'Tres maneras de alimentarse: luz (arriba y abajo hay una franja iluminada; a la sombra de otras se recibe menos), nutrientes en manchas y restos de las muertas. Especializarse rinde, así que aparecen fotosintéticas, consumidoras, descomponedoras y cazadoras, cada una en su zona. Verde: luz · azul: nutrientes · ocre: restos · rojo: caza.',
+      p: { resources: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.08, cycleMin: 40, fertility: 0.6, patchPow: 4 },
+    },
+    {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
       desc: 'Organismos de hasta miles de células, con germen y tres tipos de soma que inventan sus funciones, tejidos ordenados y una porosidad que conviene o no según el ambiente. Ámbar: germen · azul: protección · verde: absorción · magenta: movimiento.',
       p: { bodies: true, bond: 0.9, adhesion: 3, groupDefense: 2, bite: 0.25, gape: 2, gapeCap: 500, germline: true, somaBonus: 0.8, germCohesion: 1, bodyGap: 0.8, somaTypes: 3, openFunctions: true, typeCohesion: 1, typeSorting: 1, lifeCycle: true, adultMin: 60, fragmentation: true, mateStiffness: 2.5, hetSlide: 0.8, homoAdh: 3, swapRate: 1, somaDivs: 4, somaAtSite: true, adultSpan: 3000, porosity: true, exposure: 0.8 },
@@ -274,6 +279,7 @@
     if ('somaAtSite' in engine.p) $('somaAtSite').checked = !!engine.p.somaAtSite;
     if ('divPolarity' in engine.p) $('divPolarity').checked = !!engine.p.divPolarity;
     if ('porosity' in engine.p) $('porosity').checked = !!engine.p.porosity;
+    if ('resources' in engine.p) $('resources').checked = !!engine.p.resources;
     $('speedOut').textContent = `${$('speed').value} pasos/frame`;
     state.stepsPerFrame = +$('speed').value;
   }
@@ -303,6 +309,10 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  $('resources').addEventListener('change', e => { if (engine && 'resources' in engine.p) engine.p.resources = e.target.checked; });
+  bindRange('lightFlux', 'lightFlux', v => (v === 0 ? 'sin luz' : v.toFixed(2)), v => { engine.p.lightFlux = v; });
+  bindRange('lightBands', 'lightBands', v => (v === 0 ? 'pareja' : `${Math.round(v * 100)} %`), v => { engine.p.lightBands = v; });
+  bindRange('cycleMin', 'cycleMin', v => (v === 0 ? 'sin mínimo' : `${v} ticks`), v => { engine.p.cycleMin = v; });
   $('porosity').addEventListener('change', e => { if (engine && 'porosity' in engine.p) engine.p.porosity = e.target.checked; });
   $('divPolarity').addEventListener('change', e => { if (engine && 'divPolarity' in engine.p) engine.p.divPolarity = e.target.checked; });
   bindRange('adultSpan', 'adultSpan', v => `${Math.round(60 + v)} células`, v => { engine.p.adultSpan = v; });
@@ -834,7 +844,7 @@
     q('id').textContent = '#' + o.body;
     q('body').innerHTML = `
       ${dead ? '<p class="note">Murió. Últimos datos:</p>' : state.orgNote ? `<p class="note">${state.orgNote}</p>` : ''}
-      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.porosity != null ? ` · <span title="Porosidad del tejido según su genoma: poroso = el interior come pero se defiende peor; denso = se defiende mejor pero el interior pasa hambre">tejido ${o.porosity > 0.6 ? 'poroso' : o.porosity < 0.4 ? 'denso' : 'intermedio'} (${Math.round(o.porosity * 100)} %)</span>` : ''}${o.polarity != null ? ` · <span title="Gen de polaridad de división de su genoma: hacia afuera crece por las puntas (filamentos, ramas); a lo largo del borde crece redondo">${o.polarity > 0.25 ? 'crece por las puntas' : o.polarity < -0.25 ? 'crece redondo' : 'crecimiento mixto'}</span>` : ''}${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
+      <div class="orgsize"><b>${o.n.toLocaleString('es-ES')}</b> células${o.strategy ? ` · <span title="De qué se alimenta según su genoma (genes 16–18): luz, nutrientes disueltos o restos de células muertas">come ${o.strategy}</span>` : ''}${o.porosity != null ? ` · <span title="Porosidad del tejido según su genoma: poroso = el interior come pero se defiende peor; denso = se defiende mejor pero el interior pasa hambre">tejido ${o.porosity > 0.6 ? 'poroso' : o.porosity < 0.4 ? 'denso' : 'intermedio'} (${Math.round(o.porosity * 100)} %)</span>` : ''}${o.polarity != null ? ` · <span title="Gen de polaridad de división de su genoma: hacia afuera crece por las puntas (filamentos, ramas); a lo largo del borde crece redondo">${o.polarity > 0.25 ? 'crece por las puntas' : o.polarity < -0.25 ? 'crece redondo' : 'crecimiento mixto'}</span>` : ''}${o.adult ? ` · <span title="Desde este tamaño (heredable) cada hija del germen sale como propágulo y funda otro organismo; puede pasarse un poco">adulto desde ${Math.round(o.adult)}</span>` : ''}</div>
       ${seg.length ? `<div class="orgbar">${seg.join('')}</div>` : ''}
       ${rows.length ? `<ul class="orgtypes">${rows.map(r => `<li${r.n ? '' : ' class="off"'}>
         <span class="sw" style="background:${r.c}"></span><span>${r.label}</span><span class="mono">${r.n}</span>
@@ -1048,6 +1058,18 @@
           b(fmt(Math.round(s.orgSizeCell)), 'células, tamaño medio'),
           engine.p.germline && orgCells > 0 ? b(pctf(somaN / orgCells), 'soma') : '',
         ], 'Células que viven en organismos (2 o más) y en organismos de 20 o más; número de organismos; tamaño medio del organismo en el que vive una célula; fracción de soma entre las células de organismos');
+      }
+      if (s.strategies) {
+        const st = s.strategies, tot = Math.max(1, st[0] + st[1] + st[2] + st[3]);
+        let Hs = 0;
+        for (const v of st) if (v > 0) Hs -= (v / tot) * Math.log(v / tot);
+        html += row('Estrategias', [
+          b(pctf(st[0] / tot), 'luz'),
+          b(pctf(st[1] / tot), 'nutrientes'),
+          b(pctf(st[2] / tot), 'restos'),
+          b(pctf(st[3] / tot), 'caza'),
+          b(num(Math.exp(Hs)), 'efectivas'),
+        ], 'Con recursos múltiples: fracción de células según su estrategia principal (genes 16–18; caza = dieta carnívora ≥ 0,4) y número efectivo de estrategias (e^H, de 1 a 4)');
       }
       if (s.reserve != null) html += row('Energía', [
         b(num(s.reserve, 2), 'reserva media (e/m)'),

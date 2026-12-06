@@ -304,7 +304,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
       <div class="stat"><div class="n">1.000.000</div><div class="t">células simuladas a la vez, cada una con física, metabolismo y red neuronal</div></div>
       <div class="stat"><div class="n grad">24→24→14</div><div class="t">neuronas por genoma: lo que ve, lo que piensa y lo que hace cada célula</div></div>
       <div class="stat"><div class="n">0</div><div class="t">líneas de código que digan «armá un organismo»</div></div>
-      <div class="stat"><div class="n">23</div><div class="t">etapas, de un punto que come a organismos de miles de células</div></div>
+      <div class="stat"><div class="n">24</div><div class="t">etapas, de un punto que come a organismos de miles de células</div></div>
     </div>
 
     <!-- ── Qué es ───────────────────────────────────────────────────── -->
@@ -378,6 +378,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
             <dt>Dieta</dt><dd>Va de «come del ambiente» (herbívora) a «come a otras» (carnívora), con todo lo del medio.<em>Al ser gradual, los depredadores pueden aparecer de a poco, como en la historia real.</em></dd>
             <dt>Tamaño para dividirse</dt><dd>Hasta qué tamaño crece antes de partirse en dos.<em>El dilema de toda forma de vida: muchas hijas chicas y rápidas, o pocas grandes y fuertes.</em></dd>
             <dt>Velocidad</dt><dd>Cuánto puede moverse.<em>Moverse sirve para buscar comida o escapar, pero gasta energía.</em></dd>
+            <dt>De qué se alimenta</dt><dd>Tres genes reparten el esfuerzo entre la <b>luz</b>, los <b>nutrientes</b> del agua y los <b>restos</b> de las que murieron (en el escenario «Nichos»).<em>Dedicarse a una sola cosa rinde más que hacer un poco de todo, como en la vida real: por eso aparecen especialistas distintas.</em></dd>
           </dl>
         </article>
 
@@ -411,7 +412,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
         <div class="era rv" style="--c:var(--pink)"><div class="when">hace unos 2.000 millones de años</div><h3>Comerse a otras</h3><div class="two"><p>Aparecen células más grandes capaces de tragarse a otras (fagocitosis). La depredación entre microbios se vuelve una fuerza evolutiva.</p><p><b>La dieta continua</b> deja que surjan depredadoras, y con ellas los ciclos de auge y caída de Lotka–Volterra.</p></div></div>
         <div class="era rv" style="--c:var(--violet)"><div class="when">hace más de 600 millones de años</div><h3>Juntarse para no ser comidas</h3><div class="two"><p>La multicelularidad surgió muchas veces por separado (se calcula que más de 20). En el laboratorio se vio nacer: el alga <em>Chlorella</em> formó colonias ante un depredador que sólo traga presas chicas (Boraas, 1998), y levaduras seleccionadas para hundirse rápido se volvieron «copos de nieve» multicelulares (Ratcliff, 2012).</p><p><b>La boca de las depredadoras</b> y el refugio por tamaño hicieron que juntarse conviniera: del ~50 % al 70–95 % de las células en organismos.</p></div></div>
         <div class="era rv" style="--c:var(--violet)"><div class="when">las algas volvocales, hoy</div><h3>Repartirse el trabajo</h3><div class="two"><p>Entre parientes de <em>Volvox</em> se ve el camino completo: de células sueltas (<em>Chlamydomonas</em>) a colonias iguales (<em>Gonium</em>) y a organismos con germen que se reproduce y soma que no (<em>Volvox</em>).</p><p><b>La línea germinal y los tipos de soma</b> reproducen ese camino, con organismos que van de colonias de puro germen a cuerpos con tejidos.</p></div></div>
-        <div class="era rv" style="--c:var(--mint)"><div class="when">hace unos 540 millones de años</div><h3>La explosión de formas</h3><div class="two"><p>En el Cámbrico aparece en poco tiempo una enorme variedad de cuerpos: caparazones, espinas, ojos. La carrera entre depredadores y presas premia formas nuevas.</p><p><b>Acá estamos ahora:</b> organismos de miles de células y una primera forma (la porosidad del tejido) que da ventajas distintas según el ambiente.</p></div></div>
+        <div class="era rv" style="--c:var(--mint)"><div class="when">hace unos 540 millones de años</div><h3>La explosión de formas</h3><div class="two"><p>En el Cámbrico aparece en poco tiempo una enorme variedad de cuerpos: caparazones, espinas, ojos. La carrera entre depredadores y presas premia formas nuevas.</p><p><b>Acá estamos ahora:</b> organismos de miles de células, una primera forma (la porosidad del tejido) que da ventajas distintas según el ambiente, y nichos: fotosintéticas, consumidoras, descomponedoras y cazadoras que conviven, cada una en su zona.</p></div></div>
       </div>
     </section>
 
@@ -525,6 +526,13 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
           <p>Tres intentos de heredar la forma chocaron con la física del tejido. El cuarto funcionó: la porosidad. En una prueba de competencia, sin exposición gana el tejido denso (se defiende) y con exposición, el poroso (come adentro), en las 5 semillas.</p>
           <div class="take"><span class="chip ok">selección según el ambiente</span><span class="chip no">uniones madre–hija</span><span class="chip no">matriz</span></div>
         </div><img src="../docs/bitacora/30-tejido-poroso.jpg" alt="Organismo de tejido poroso" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">16</div><div class="box"><div class="tx">
+          <div class="when">Ecología</div>
+          <h3>Nichos: tres maneras de comer</h3>
+          <p>Con un solo alimento, siempre ganaba una sola estrategia. Sumamos luz (con sombra), nutrientes en manchas y restos de las muertas, y tres genes para repartirse entre ellos. Ahora conviven fotosintéticas en la franja iluminada, consumidoras en la oscura, descomponedoras y cazadoras. Además, el mundo ya no se llena entero: queda espacio libre.</p>
+          <div class="take"><span class="chip ok">2 a 3,4 estrategias a la vez</span><span class="chip ok">cada una en su zona</span><span class="chip no">restos sin sedimento</span></div>
+        </div><img src="../docs/bitacora/32-nichos.jpg" alt="Mundo con fotosintéticas, consumidoras y cazadoras" loading="lazy"></div></div>
       </div>
     </section>
 
@@ -568,6 +576,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
         <article class="pc dev" data-k="dev"><span class="tag">Desarrollo</span><h3>Reordenamiento de tejidos<small>transiciones T1</small></h3><p>En un tejido real las células intercambian vecinas para reacomodarse.</p><p class="in"><b>En FSim:</b> vecinas de distinto tipo cambian de lugar si ganan contactos con los suyos. Grupos del mismo tipo: de 0,17 a ~0,3.</p><span class="st mid">a medias</span></article>
 
         <!-- Química y ecología -->
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Exclusión competitiva y nichos<small>Gause, 1934</small></h3><p>Dos especies que comen exactamente lo mismo no conviven: la mejor desplaza a la otra. Conviven si se reparten los recursos.</p><p class="in"><b>En FSim:</b> luz con sombra, nutrientes y restos, con un compromiso convexo entre ellos. Las especialistas se reparten el mundo por franjas.</p><span class="st ok">funcionó</span></article>
         <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Reacción–difusión<small>Turing, 1952</small></h3><p>Dos sustancias que se esparcen a distinta velocidad pueden formar manchas y rayas solas.</p><p class="in"><b>En FSim:</b> dos señales: A difunde poco y se degrada rápido; B llega lejos. Salen laberintos y franjas.</p><span class="st ok">funcionó</span></article>
         <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3><em>Quorum sensing</em></h3><p>Las bacterias miden cuántas son por la concentración de una molécula que todas liberan.</p><p class="in"><b>En FSim:</b> cada célula suelta un poco de B: en una colonia hay más en el centro que en el borde.</p><span class="st ok">funcionó</span></article>
         <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Desechos tóxicos</h3><p>Lo que una colonia excreta puede intoxicarla si se acumula.</p><p class="in"><b>En FSim:</b> B puede ser algo tóxica: el centro de las colonias densas cuesta más, y eso diferencia centro de borde.</p><span class="st mid">opcional</span></article>

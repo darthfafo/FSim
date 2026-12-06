@@ -535,6 +535,60 @@
     return rows;
   }
 
-  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, FEATS, results: [], status: '' };
+  // ── Nichos (recursos múltiples) ──────────────────────────────────────────
+  // Estrategia dominante de cada célula: luz, nutrientes, restos o caza (dieta ≥ 0,4). Devuelve las
+  // fracciones, el número efectivo de estrategias (e^H), cuánta luz recibe en promedio cada grupo
+  // según la franja donde vive (0 = franja oscura, 1 = la más iluminada; al azar ≈ 0,5) y qué
+  // fracción de las casillas de 4×4 está ocupada (1 = mundo saturado).
+  const STRATS = ['luz', 'nutrientes', 'restos', 'caza'];
+  function niche(s) {
+    const GV = s.GV, W = s.W, c = [0, 0, 0, 0], band = [0, 0, 0, 0], occ = new Set();
+    let n = 0;
+    for (let i = 0; i < s.MAX; i++) {
+      const gw = s.meta[i * 4 + 3];
+      if (!gw) continue;
+      n++;
+      const b = (gw - 1) * GV * 8;
+      let k = 3;
+      if (f16(s.genomes[b + 1]) < 0.4) {
+        const w = [24, 25, 26].map(j => Math.max(f16(s.genomes[b + j]), 0) + 0.02);
+        k = w[0] >= w[1] && w[0] >= w[2] ? 0 : w[1] >= w[2] ? 1 : 2;
+      }
+      const x = s.A[i * 4], y = s.A[i * 4 + 1];
+      c[k]++; band[k] += 0.5 + 0.5 * Math.cos(2 * Math.PI * y / W);
+      occ.add(((x / 4) | 0) * 65536 + ((y / 4) | 0));
+    }
+    const fr = c.map(v => +(v / Math.max(n, 1)).toFixed(3));
+    const H = -fr.reduce((a, p) => a + (p > 0 ? p * Math.log(p) : 0), 0);
+    return { tick: s.tick, n, fr, effStrat: +Math.exp(H).toFixed(2), band: band.map((v, k) => (c[k] > 20 ? +(v / c[k]).toFixed(2) : null)), occ: +(occ.size / (W / 4) ** 2).toFixed(3) };
+  }
+  // Corrida con medición de nichos cada `every` ticks.
+  async function nicheRun(cfg, opt) {
+    opt = Object.assign({ seed: 1, size: 512, ticks: 8000, every: 4000, founders: 60, cellsPerFounder: 15 }, opt);
+    const A = root.FSimApp, e = A.engine;
+    A.state.running = false;
+    while (e.inFlight) await e.device.queue.onSubmittedWorkDone();
+    if (e.p.worldSize !== opt.size) await e.configure(opt.size);
+    e.p = Object.assign({}, root.FSimGPU.GPU_DEFAULTS, { worldSize: opt.size, founders: opt.founders, cellsPerFounder: opt.cellsPerFounder }, cfg);
+    A.reset(opt.seed);
+    const rows = [];
+    for (let t = 0; t < opt.ticks; t += opt.every) {
+      await e.runTicks(Math.min(opt.every, opt.ticks - t), 32);
+      rows.push(niche(await snapshot(e)));
+    }
+    return rows;
+  }
+  const nrow = r => `t${r.tick} n${r.n} ${STRATS.map((k, j) => `${k} ${Math.round(r.fr[j] * 100)}%`).join(' ')} · ef ${r.effStrat} · franja ${r.band.join('/')} · ocup ${r.occ}`;
+  // Varias corridas en segundo plano; resultados en FSimLab.nres.
+  function nicheBatch(list, opt) {
+    lab.nres = {};
+    lab.nrunning = (async () => {
+      for (const [k, cfg] of list) { lab.nres[k] = '…'; lab.nres[k] = (await nicheRun(cfg, opt)).map(nrow); }
+      lab.nres.done = true;
+    })().catch(err => { lab.nres.error = err.message; });
+    return 'ok';
+  }
+
+  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, FEATS, results: [], status: '' };
   root.FSimLab = lab;
 })(window);

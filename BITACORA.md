@@ -621,7 +621,67 @@ Fracción porosa a los 6000 ticks, partiendo de 0,50 (semillas 1 · 3 · 7 · 5 
 ![Organismo poroso de 1.126 células, con exposición: las células quedan separadas, como una esponja](docs/bitacora/30-tejido-poroso.jpg)
 ![Organismo denso de 1.659 células, sin exposición: células apretadas y mucho soma de protección (azul)](docs/bitacora/31-tejido-denso.jpg)
 
-## 24. Lo que aprendimos: principios
+## 24. Nichos: luz, nutrientes y restos
+
+**La pregunta:** ¿qué paso biológico falta para que haya organismos con estrategias, formas y comportamientos distintos? **La respuesta: nichos.**
+
+**Por qué no aparecían.** Con un solo recurso rige la **exclusión competitiva** (Gause): dos especies que comen exactamente lo mismo no conviven, porque la mejor desplaza a la otra. En FSim pasaba eso:
+- todas comían del mismo campo de nutrientes;
+- las depredadoras mordían a cualquiera;
+- el mundo cambiaba en cuánta comida había, no en qué convenía hacer.
+
+Lo vimos con la porosidad: en cada ambiente ganaba una sola forma.
+
+**El cambio: tres recursos** (casilla «Recursos múltiples», escenario «Nichos»):
+- **Luz.** Llega cada tick a cada casilla y no se acumula. Se reparte entre las células que la piden ahí: eso es la sombra. Hay una franja iluminada y una oscura (`lightBands`), como aguas someras y profundas, y siguen las estaciones.
+- **Nutrientes.** El campo de siempre, en manchas.
+- **Restos.** Lo que deja cada célula al morir (cuerpo y energía) va a un campo de restos que se esparce poco y se mineraliza despacio, de vuelta a nutriente.
+
+**La estrategia está en tres genes nuevos (16 a 18)**, en un cuarto bloque del genoma. Reparten el esfuerzo entre luz, nutrientes y restos, con **rendimiento convexo**: rinde = reparto². Una especialista rinde 1; una que reparte por igual, 1/3. Es la misma idea que los oficios del soma.
+
+Además, cada célula **huele lo que come**: el sentido de «comida» y su gradiente mezclan nutrientes, restos y luz según su estrategia. Antes sólo olía nutrientes.
+
+**Para que el mundo no se sature:**
+- **Ciclo celular mínimo** (`cycleMin`): una célula espera N ticks entre divisiones.
+- **Mundo de 2048 × 2048:** el mismo tope de un millón de células en cuatro veces la superficie.
+
+Con «Equilibrado», 616.000 células cubrían el mundo a los 1.600 ticks: la **ocupación** era 0,99 (fracción de casillas de 4 × 4 con alguna célula).
+
+**Lo que costó: las descomponedoras.** Al principio desaparecían en todas las corridas, aunque los restos se acumulaban (más que los nutrientes).
+- **No era un error del motor.** Sembradas solas, crecían y después declinaban.
+- **El motivo:** los restos no se renuevan en el lugar. Una colonia se come su mancha en pocos ticks, mientras que los nutrientes rebrotan.
+- **Las fundadoras se morían de hambre** antes de que hubiera muertos. Lo arregló un **sedimento orgánico inicial** parejo.
+- **Tampoco veían los restos.** Lo arregló el olfato del punto anterior.
+- **Lo decisivo:** que el cadáver entero quede como restos y que se mineralicen despacio (0,0003 por tick). Así se forma un depósito que dura.
+
+**Lo que también costó: las depredadoras.** Con el mordisco de siempre (0,15), las fotosintéticas eran presa fácil porque casi no se mueven. Las cazadoras llegaban al 50–87 % y la población se derrumbaba (2.561 células en una corrida). Con un mordisco de 0,08 el sistema se estabiliza.
+
+**Resultado** (mundo 512, 60 especies × 15, 8.000 ticks; escenario «Nichos»: mordisco 0,08, ciclo celular 40, fertilidad 0,6, manchas 4, luz 0,25, mineralización 0,0003):
+
+| Semilla | Luz | Nutrientes | Restos | Caza | Estrategias efectivas | Dónde viven las de luz / nutrientes (0 = franja oscura, 1 = iluminada) | Ocupación |
+|---|---|---|---|---|---|---|---|
+| 1 | 65 % | 3 % | 0,1 % | 32 % | 2,15 | 0,76 / 0,25 | 0,43 |
+| 2 | 32 % | 15 % | 9 % | 44 % | 3,41 | 0,61 / 0,34 | 0,57 |
+| 3 | 56 % | 1 % | 3 % | 40 % | 2,30 | 0,60 / 0,17 | 0,64 |
+
+**Lo que muestra:**
+- **Conviven tres o cuatro estrategias** de forma sostenida.
+- **Cada una se va a su región:** las fotosintéticas a la franja iluminada y las de nutrientes a la oscura. Es una partición de nichos que nadie programó.
+- **El mundo ya no se satura:** la ocupación es de 0,43 a 0,64, contra 0,99.
+- **En la interfaz** (1024, 160 especies × 15) a los 4.000 ticks: 45 % luz, 17 % nutrientes, 6 % restos y 32 % caza; 3,3 estrategias efectivas y 21 linajes efectivos.
+
+**Para verlo:**
+- **Color «Estrategia»:** verde luz, azul nutrientes, ocre restos, rojo caza.
+- **Fila «Estrategias» del panel** de indicadores.
+- **La tarjeta del organismo** dice de qué come.
+
+![Escenario «Nichos» a los 4.000 ticks: césped verde de fotosintéticas, manchas azules de consumidoras y cazadoras rojas](docs/bitacora/32-nichos.jpg)
+
+**Lo que sigue** está esbozado en [docs/esbozo-mundo.md](docs/esbozo-mundo.md):
+- un mundo con regiones distintas (aguas someras, fondo, fumarolas, arrecife, mar abierto), cada una con su propia mezcla de luz, nutrientes, restos, riesgo y costo de moverse;
+- depredadoras con **preferencias heredables**: una firma de superficie en cada célula y una imagen de búsqueda en las cazadoras, con un compromiso entre especialista y generalista. Así, ser raro da ventaja («matar al ganador»).
+
+## 25. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -637,11 +697,12 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Tamaño y complejidad (Bell y Mooers, volvocales) | Más tipos celulares en organismos más grandes | **Pasajero.** Aparece y se desvanece |
 | Atractores de redes de regulación (Kauffman) | Cada tipo celular es un estado estable de la misma red | La memoria recurrente lo permite; el color «Estado» lo muestra |
 | Superficie y volumen; adaptación local | La forma decide cuánto intercambia un organismo con el medio, y la mejor forma depende del ambiente | **Sí, con prueba de competencia.** El tejido denso gana sin exposición (defensa) y el poroso con exposición (alimentación), en 5 de 5 semillas |
+| Exclusión competitiva y partición de nichos (Gause, Hutchinson) | Con un solo recurso gana una sola especie; con varios recursos y un compromiso entre ellos, conviven especialistas | **Sí.** Con luz, nutrientes y restos conviven 2,2–3,4 estrategias efectivas, cada una en su franja |
 | Anoikis | Una célula que se despega de su tejido se suicida | **No está.** Por eso aparecen los «túneles» de soma huérfano |
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 25. Trampas y errores
+## 26. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -661,10 +722,10 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 26. Estado actual y próximos pasos
+## 27. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
-- 11 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial;
+- 12 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, y «Nichos», con tres recursos;
 - organismos clonales que se reproducen con propágulos, línea germinal y tipos de soma con funciones que evolucionan;
 - un panel de datos, un minimapa, una interfaz para el celular y selección de organismos enteros con su composición;
 - un laboratorio para repetir cada experimento.
@@ -677,11 +738,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Con el techo del tamaño adulto en 3.060, hay organismos de miles de células.
 - La porosidad del tejido es la primera forma con ventaja evolutiva medible: denso sin exposición, poroso con exposición.
 - Un arranque con menos células da más espacio al principio. Lo que importa es mantener muchas especies: 160 especies de 15 células llenan el mundo hacia los ~1000 ticks (antes ~750), con más linajes conviviendo y casi la misma multicelularidad. En cambio, 40 especies de 30 células llenan el mundo más tarde pero pierden los organismos complejos, porque con pocos genomas al azar es raro que alguno sepa formarlos.
+- Con tres recursos (luz con sombra, nutrientes y restos) y genes de estrategia conviven fotosintéticas, consumidoras, descomponedoras y cazadoras, cada una en su franja. Con un ciclo celular mínimo y menos fertilidad, el mundo ya no se satura (ocupación de 0,43 a 0,64).
 
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
-**Ideas para el siguiente tramo:**
-- que convivan formas distintas en un mismo mundo: zonas con más depredación y zonas donde comer adentro importa más, para que lo denso y lo poroso se repartan el espacio;
+**Ideas para el siguiente tramo** (las dos primeras, esbozadas en [docs/esbozo-mundo.md](docs/esbozo-mundo.md)):
+- depredadoras con preferencias heredables (imagen de búsqueda), para que ser raro dé ventaja;
+- un mundo con regiones distintas, donde lo denso y lo poroso, y cada estrategia, se repartan el espacio;
 - anoikis: que el soma que se despega de su organismo muera, como en los tejidos reales (eliminaría los «túneles»);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
@@ -700,4 +763,8 @@ FSimLab.table();
 const cfg = Object.assign({}, FSimGPU.GPU_DEFAULTS, { bodies: true, germline: true, lifeCycle: true, adultSpan: 3000, porosity: true, exposure: 0.8 });
 const bases = await FSimLab.pickBases(cfg, 11);
 await FSimLab.compete(cfg, bases, { seed: 3, gene: 15 });   // fracción porosa cada 2000 ticks
+
+// Nichos: estrategias, franja donde vive cada una y ocupación, cada 4000 ticks (resultados en FSimLab.nres).
+const N = { resources: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.08, cycleMin: 40, fertility: 0.6, patchPow: 4 };
+FSimLab.nicheBatch([['nichos', N], ['sin frenos', { ...N, bite: 0.15, cycleMin: 0, fertility: 1, patchPow: 2 }]], { ticks: 8000, seed: 2 });
 ```

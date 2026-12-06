@@ -766,6 +766,57 @@
     return rows;
   }
 
-  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, preyStats, preyRun, rareTest, regionStats, regionRun, FEATS, results: [], status: '' };
+  // ── Barreras: ¿divergen los linajes entre regiones? ─────────────────────────
+  // Linajes: β de la composición por tono del genoma (16 clases; el tono se hereda y deriva despacio).
+  // Genes: F_ST medio de 64 pesos de la red (varianza entre regiones / varianza total).
+  async function lineageStats(e) {
+    const s = await snapshot(e), dom = await readRegions(e), GV = s.GV, FW = e.L.FW, fr = e.p.foodRes;
+    const NG = 64, G0 = 4 * 8;
+    const hue = REGIONS.map(() => new Float64Array(16)), n = new Float64Array(5);
+    const sum = REGIONS.map(() => new Float64Array(NG)), all = new Float64Array(NG), all2 = new Float64Array(NG);
+    for (let i = 0; i < s.MAX; i++) {
+      const gw = s.meta[i * 4 + 3];
+      if (!gw) continue;
+      const b = (gw - 1) * GV * 8;
+      const x = Math.min(FW - 1, (s.A[i * 4] / fr) | 0), y = Math.min(FW - 1, (s.A[i * 4 + 1] / fr) | 0);
+      const r = dom[y * FW + x];
+      n[r]++;
+      const h = f16(s.genomes[b]);
+      hue[r][Math.min(15, Math.max(0, Math.floor((h - Math.floor(h)) * 16)))]++;
+      for (let j = 0; j < NG; j++) { const v = f16(s.genomes[b + G0 + j]); sum[r][j] += v; all[j] += v; all2[j] += v * v; }
+    }
+    const ok = [0, 1, 2, 3, 4].filter(r => n[r] >= 50);
+    let tv = 0, np = 0;
+    for (const a of ok) for (const c of ok) if (a < c) {
+      let d = 0; for (let k = 0; k < 16; k++) d += Math.abs(hue[a][k] / n[a] - hue[c][k] / n[c]);
+      tv += d / 2; np++;
+    }
+    const N = ok.reduce((acc, r) => acc + n[r], 0);
+    let fst = 0;
+    for (let j = 0; j < NG; j++) {
+      const mu = all[j] / N, vt = all2[j] / N - mu * mu;
+      let vb = 0; for (const r of ok) vb += n[r] * (sum[r][j] / n[r] - mu) ** 2;
+      fst += vt > 1e-9 ? vb / N / vt : 0;
+    }
+    return { tick: s.tick, betaLinajes: np ? +(tv / np).toFixed(2) : null, fst: +(fst / NG).toFixed(3) };
+  }
+  async function barrierRun(cfg, opt) {
+    opt = Object.assign({ seed: 1, size: 512, ticks: 8000, every: 4000, founders: 60, cellsPerFounder: 15 }, opt);
+    const A = root.FSimApp, e = A.engine;
+    A.state.running = false;
+    while (e.inFlight) await e.device.queue.onSubmittedWorkDone();
+    if (e.p.worldSize !== opt.size) await e.configure(opt.size);
+    e.p = Object.assign({}, root.FSimGPU.GPU_DEFAULTS, { worldSize: opt.size, founders: opt.founders, cellsPerFounder: opt.cellsPerFounder }, cfg);
+    A.reset(opt.seed);
+    const rows = [];
+    for (let t = 0; t < opt.ticks; t += opt.every) {
+      await e.runTicks(Math.min(opt.every, opt.ticks - t), 32);
+      const rs = await regionStats(e);
+      rows.push(Object.assign(await lineageStats(e), { beta: rs.beta, niche: niche(await snapshot(e)) }));
+    }
+    return rows;
+  }
+
+  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, preyStats, preyRun, rareTest, regionStats, regionRun, lineageStats, barrierRun, FEATS, results: [], status: '' };
   root.FSimLab = lab;
 })(window);

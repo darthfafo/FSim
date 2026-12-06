@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FSim · vida unicelular</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=27">
 </head>
 <body>
   <div class="app">
@@ -153,6 +153,8 @@
           <div class="toggles gpu-only" style="margin-bottom: 10px" hidden>
             <label title="Además de los nutrientes hay luz (llega de arriba y se reparte entre las que comparten lugar: sombra) y restos de las células muertas. Tres genes heredables (16–18) deciden cuánto aprovecha cada una de cada recurso; especializarse rinde más que repartirse"><input type="checkbox" id="resources"> Recursos múltiples (luz, nutrientes, restos)</label>
             <label title="El mundo se divide en regiones (mapa distinto con cada semilla): aguas someras con mucha luz, fondo profundo sin luz donde caen restos, fumarolas con muchos nutrientes y agua tóxica, arrecife donde morder rinde menos, y mar abierto pobre donde moverse cuesta menos"><input type="checkbox" id="regions"> Regiones (someras, fondo, fumarolas, arrecife, mar abierto)</label>
+            <label for="barriers" title="Paredes en los bordes entre regiones, con algunos pasos. Las células no pueden atravesarlas: cada región queda más aislada, como islas o cuencas. 0 = sin barreras; 100 % = bordes cerrados del todo">Barreras entre regiones <output id="barriersOut"></output></label>
+            <input id="barriers" type="range" min="0" max="1" step="0.05" value="0">
           </div>
           <div class="field gpu-only" hidden>
             <label for="lightFlux" title="Luz que llega por casilla y por tick. Se reparte entre las células que la piden en esa casilla">Luz <output id="lightFluxOut"></output></label>
@@ -343,11 +345,11 @@
     </aside>
   </div>
 
-  <script src="js/sim.js"></script>
-  <script src="js/render.js"></script>
-  <script src="js/charts.js"></script>
-  <script src="js/cpu-engine.js"></script>
-  <script src="js/gpu-engine.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/sim.js?v=27"></script>
+  <script src="js/render.js?v=27"></script>
+  <script src="js/charts.js?v=27"></script>
+  <script src="js/cpu-engine.js?v=27"></script>
+  <script src="js/gpu-engine.js?v=27"></script>
+  <script src="js/main.js?v=27"></script>
 </body>
 </html>

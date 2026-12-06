@@ -152,5 +152,6 @@ rinde        = bite · (1/σ)^0,5 · coincidencia / normalización
 2. **Depredadores con preferencias.** Hecho, con la imagen de búsqueda aprendida: ser raro da
    ventaja. Falta que aparezcan especialistas y probar la toxicidad (aposematismo).
 3. **Regiones.** Hecho (etapa 26 de la bitácora): cinco regiones con fronteras graduales; la
-   diferencia de composición entre zonas se triplica. Faltan las barreras, los trasplantes
-   recíprocos y que las regiones premien formas distintas (porosidad) en «Organismos complejos».
+   diferencia de composición entre zonas se triplica. Barreras: hechas (etapa 27), como paredes
+   con pasos en lugar de desierto; la divergencia genética entre regiones casi se duplica.
+   Faltan barreras que suban y bajen con las estaciones, los trasplantes recíprocos y que las regiones premien formas distintas (porosidad) en «Organismos complejos».

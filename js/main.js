@@ -60,8 +60,8 @@
     },
     {
       id: 'regiones', label: 'Regiones', gpuOnly: true, view: 'trophic',
-      desc: 'Como «Nichos», pero el mundo tiene regiones: aguas someras (ámbar, mucha luz), fondo profundo (azul, sin luz, caen restos), fumarolas (rojo, muchos nutrientes y agua tóxica), arrecife (violeta, refugio de las cazadoras) y mar abierto (verde agua, pobre, moverse cuesta menos). Cada región favorece una estrategia distinta.',
-      p: { resources: true, regions: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.1, preyPref: true, cycleMin: 40, fertility: 0.6, patchPow: 2 },
+      desc: 'Como «Nichos», pero el mundo tiene regiones: aguas someras (ámbar, mucha luz), fondo profundo (azul, sin luz, caen restos), fumarolas (rojo, muchos nutrientes y agua tóxica), arrecife (violeta, refugio de las cazadoras) y mar abierto (verde agua, pobre, moverse cuesta menos). Cada región favorece una estrategia distinta. Paredes grises con algunos pasos separan las regiones: cada una queda más aislada y sus linajes divergen.',
+      p: { resources: true, regions: true, barriers: 0.85, lightFlux: 0.25, detDecay: 0.0003, bite: 0.1, preyPref: true, cycleMin: 40, fertility: 0.6, patchPow: 2 },
     },
     {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
@@ -321,6 +321,7 @@
   $('resources').addEventListener('change', e => { if (engine && 'resources' in engine.p) engine.p.resources = e.target.checked; });
   bindRange('lightFlux', 'lightFlux', v => (v === 0 ? 'sin luz' : v.toFixed(2)), v => { engine.p.lightFlux = v; });
   bindRange('lightBands', 'lightBands', v => (v === 0 ? 'pareja' : `${Math.round(v * 100)} %`), v => { engine.p.lightBands = v; });
+  bindRange('barriers', 'barriers', v => (v === 0 ? 'sin barreras' : `${Math.round(v * 100)} % del borde cerrado`), v => { engine.p.barriers = v; });
   bindRange('cycleMin', 'cycleMin', v => (v === 0 ? 'sin mínimo' : `${v} ticks`), v => { engine.p.cycleMin = v; });
   $('porosity').addEventListener('change', e => { if (engine && 'porosity' in engine.p) engine.p.porosity = e.target.checked; });
   $('divPolarity').addEventListener('change', e => { if (engine && 'divPolarity' in engine.p) engine.p.divPolarity = e.target.checked; });

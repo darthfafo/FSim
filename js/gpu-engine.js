@@ -127,6 +127,7 @@
     tradeoff: 2,          // compromiso entre estrategias: rendimiento = reparto^k (k > 1: especializarse rinde)
     learnRate: 0.05,      // cuánto se corre la imagen de búsqueda hacia lo que muerde, por evaluación de la red
     prefPow: 0.5,         // compromiso especialista/generalista: altura de la campana = (0,2/σ)^k
+    barriers: 0,          // fracción de los bordes entre regiones cerrada por paredes (0 = sin barreras)
     regions: false,       // mundo con regiones: someras, fondo, fumarolas, arrecife y mar abierto (mapa con la semilla)
     preyPref: false,      // depredadoras con preferencias: firma (gen 19), imagen de búsqueda (20) y especificidad (21)
     cycleMin: 0,          // ciclo celular: ticks mínimos entre dos divisiones de una célula (0 = sin mínimo)
@@ -238,7 +239,9 @@
     // recursos múltiples: parte de luz recibida, restos (y su copia) y parte de restos recibida
     L.LSHR = L.STMP + 2 * SN; L.DET = L.LSHR + FN; L.DTMP = L.DET + FN; L.DSHR = L.DTMP + FN;
     // regiones: 4 planos de pesos [someras, fondo, fumarolas, arrecife]; mar abierto = 1 − suma
-    L.REGW = L.DSHR + FN; L.FIELD_N = L.REGW + 4 * FN;
+    L.REGW = L.DSHR + FN;
+    // barreras: en los bordes entre regiones, el cuantil (0, 1] de un ruido suave; pared si ≤ barriers
+    L.WALL = L.REGW + 4 * FN; L.FIELD_N = L.WALL + FN;
     // out (u32)
     L.SAMP = 0; L.INSP = SAMPLE_N * TS; L.GSUM = L.INSP + INSP_N; L.OUT_N = L.GSUM + GMAX * GSUM_N;
     return L;
@@ -318,6 +321,7 @@ const DET: u32 = ${L.DET}u;
 const DTMP: u32 = ${L.DTMP}u;
 const DSHR: u32 = ${L.DSHR}u;
 const REGW: u32 = ${L.REGW}u;
+const WALL: u32 = ${L.WALL}u;
 const DEML: u32 = ${L.DEML}u;
 const DEMD: u32 = ${L.DEMD}u;
 const DEPD: u32 = ${L.DEPD}u;
@@ -384,6 +388,7 @@ struct Params {
   resources: f32, lightFlux: f32, lightBands: f32, detDecay: f32,
   detFrac: f32, tradeoff: f32, detDiff: f32, detYield: f32,
   preyPref: f32, prefPow: f32, learnRate: f32, regions: f32,
+  barriers: f32, bpad0: f32, bpad1: f32, bpad2: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -1154,7 +1159,11 @@ ${nnWGSL()}
     let into = dot(nv, pd);
     if (into < 0.0) { nv -= pd * (into * P.contactInh); }
   }
-  let np = vec2f(wrapf(pv.x + nv.x + sep.x * 0.3, P.W), wrapf(pv.y + nv.y + sep.y * 0.3, P.H));
+  var np = vec2f(wrapf(pv.x + nv.x + sep.x * 0.3, P.W), wrapf(pv.y + nv.y + sep.y * 0.3, P.H));
+  // Barreras: no se puede entrar en una pared (sí salir, si una célula quedó adentro).
+  if (P.barriers > 0.0 && isWall(foodIdx(np), P.barriers) && !isWall(foodIdx(pv.xy), P.barriers)) {
+    np = pv.xy; nv = -nv * 0.5;
+  }
   cells[RB + i] = vec4f(np, nv);
   cells[RBODY + i].w = nth;
 
@@ -1374,8 +1383,15 @@ fn mutateGenome(src: u32, dst: u32) {
   seedRng(c ^ 0x68E31DA4u, tickNow() * 3266489917u + r);
   let th = body.w;
   let off = vec2f(cos(th), sin(th)) * (RADIUS_K * sqrt(hm));
-  cells[RA + p] = vec4f(wrapf(pv.x + off.x, P.W), wrapf(pv.y + off.y, P.H), pv.z, pv.w);
-  cells[RA + c] = vec4f(wrapf(pv.x - off.x, P.W), wrapf(pv.y - off.y, P.H), pv.z, pv.w);
+  var dpA = vec2f(wrapf(pv.x + off.x, P.W), wrapf(pv.y + off.y, P.H));
+  var dpC = vec2f(wrapf(pv.x - off.x, P.W), wrapf(pv.y - off.y, P.H));
+  // Barreras: una hija no puede nacer dentro de una pared (si no, la cruzaría).
+  if (P.barriers > 0.0) {
+    if (isWall(foodIdx(dpA), P.barriers)) { dpA = pv.xy; }
+    if (isWall(foodIdx(dpC), P.barriers)) { dpC = pv.xy; }
+  }
+  cells[RA + p] = vec4f(dpA, pv.z, pv.w);
+  cells[RA + c] = vec4f(dpC, pv.z, pv.w);
   cells[RB + c] = cells[RA + c];
   cells[RBODY + p] = vec4f(hm, he, 0.0, th);
   var cth = th + gauss() * 0.3;
@@ -1982,6 +1998,8 @@ fn regionW(k: u32) -> vec4f {
   return vec4f(field[REGW + k], field[REGW + FN + k], field[REGW + 2u * FN + k], field[REGW + 3u * FN + k]);
 }
 fn openW(w: vec4f) -> f32 { return max(1.0 - w.x - w.y - w.z - w.w, 0.0); }
+// Barrera: pared en el borde entre regiones, salvo en los pasos (la fracción 1 − thr del borde).
+fn isWall(k: u32, thr: f32) -> bool { let q = field[WALL + k]; return thr > 0.0 && q > 0.0 && q <= thr; }
 // Depredadoras con preferencias: firma química de superficie (gen 19), imagen de búsqueda (gen 20),
 // ambas como un ángulo de 0 a 1, y especificidad (gen 21) como el ancho σ de la preferencia.
 fn signatureOf(g: u32) -> f32 { return fract(0.5 * gene(g, 19u)); }
@@ -2102,7 +2120,7 @@ struct RP {
   cursorColor: vec4f,
   rs: f32, highlight: u32, texW: f32, texH: f32,
   bloom: f32, germ: f32, openF: f32, selBody: u32,
-  resources: f32, lightBands: f32, regions: f32, rpad1: f32,
+  resources: f32, lightBands: f32, regions: f32, barriers: f32,
 };
 @group(0) @binding(0) var<uniform> R: RP;
 @group(0) @binding(1) var<storage, read> cells: array<vec4f>;
@@ -2283,6 +2301,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       c += rw.x * vec3f(0.07, 0.055, 0.01) + rw.y * vec3f(0.0, 0.005, 0.05) + rw.z * vec3f(0.11, 0.025, 0.0)
          + rw.w * vec3f(0.07, 0.0, 0.08) + openW(rw) * vec3f(0.0, 0.04, 0.045);
     }
+    if (isWall(fy * FW + fx, R.barriers)) { c = max(c, vec3f(0.30, 0.30, 0.33)); }
   }
   if (R.showSig == 1u) {
     let sx = min(u32(w.x / SIGRES), SW - 1u);
@@ -2375,7 +2394,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(136 * 4);
+      this.uData = new ArrayBuffer(140 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(40 * 4);
@@ -2409,7 +2428,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(136 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(140 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(40 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -2653,6 +2672,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[124] = p.resources ? 1 : 0; f[125] = p.lightFlux ?? 0.25; f[126] = p.lightBands ?? 0.85; f[127] = p.detDecay ?? 0.0003;
       f[128] = p.detFrac ?? 0.85; f[129] = p.tradeoff || 2; f[130] = p.detDiff ?? 0.3; f[131] = p.detYield ?? 1;
       f[132] = p.preyPref ? 1 : 0; f[133] = p.prefPow ?? 0.5; f[134] = p.learnRate ?? 0.05; f[135] = p.regions ? 1 : 0;
+      f[136] = p.barriers || 0; f[137] = 0; f[138] = 0; f[139] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2782,7 +2802,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       }));
       const bias = [0, 0, -0.25, 0.05];   // someras, fondo, arrecife (un poco más raro), mar abierto
       const vents = Array.from({ length: Math.max(4, Math.round(6 * (W / 1024) ** 2)) }, () => [rand() * W, rand() * W]);
-      const vr = W / 24, out = new Float32Array(4 * FN);
+      const vr = W / 24, out = new Float32Array(5 * FN);
       for (let k = 0; k < FN; k++) {
         const x = ((k % FW) + 0.5) * this.p.foodRes, y = (Math.floor(k / FW) + 0.5) * this.p.foodRes;
         let vent = 0;
@@ -2800,6 +2820,31 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         out[2 * FN + k] = vent;                // fumarolas
         out[3 * FN + k] = rest * ez[2] / se;   // arrecife (mar abierto = rest · ez[3]/se, implícito)
       }
+      // Barreras: casillas del borde entre regiones dominantes (grosor 2 casillas). Cada una lleva el
+      // cuantil de un ruido suave; con barriers = b se cierra la fracción b del borde y los pasos quedan
+      // en tramos continuos.
+      const dom = new Uint8Array(FN);
+      for (let k = 0; k < FN; k++) {
+        const v = [Math.max(0, 1 - out[k] - out[FN + k] - out[2 * FN + k] - out[3 * FN + k]), out[k], out[FN + k], out[2 * FN + k], out[3 * FN + k]];
+        let r = 0; for (let j = 1; j < 5; j++) if (v[j] > v[r]) r = j;
+        dom[k] = r;
+      }
+      const gw = [0, 1, 2].map(() => {
+        let nx = 0, ny = 0;
+        while (nx === 0 && ny === 0) { nx = Math.floor(rand() * 13) - 6; ny = Math.floor(rand() * 13) - 6; }
+        return { kx: (2 * Math.PI * nx) / FW, ky: (2 * Math.PI * ny) / FW, ph: rand() * 2 * Math.PI };
+      });
+      const edge = [];
+      for (let y = 0; y < FW; y++) for (let x = 0; x < FW; x++) {
+        const k = y * FW + x;
+        let b = false;
+        for (let dy = -1; dy <= 1 && !b; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (dom[((y + dy + FW) % FW) * FW + ((x + dx + FW) % FW)] !== dom[k]) { b = true; break; }
+        }
+        if (b) edge.push([k, gw.reduce((a, w) => a + Math.cos(w.kx * x + w.ky * y + w.ph), 0)]);
+      }
+      edge.sort((a, b) => a[1] - b[1]);
+      edge.forEach(([k], j) => { out[4 * FN + k] = (j + 1) / edge.length; });
       return out;
     }
 
@@ -3012,7 +3057,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         : cam.zoom < 2.5 ? Math.min(1, Math.max(0.5, 1100 / big)) : 1;
       f[32] = pointMode ? 0.16 : 0; f[33] = p.germline && p.bodies ? 1 : 0; f[34] = p.openFunctions ? 1 : 0;
       u[35] = sel && sel.body != null ? sel.body >>> 0 : 0xFFFFFFFF;
-      f[36] = p.resources ? 1 : 0; f[37] = p.lightBands ?? 0.85; f[38] = p.regions ? 1 : 0; f[39] = 0;
+      f[36] = p.resources ? 1 : 0; f[37] = p.lightBands ?? 0.85; f[38] = p.regions ? 1 : 0; f[39] = p.barriers || 0;
       this.pointMode = pointMode;
       if (rs !== this.lastRs) { this.lastRs = rs; f[4] = 0; }
       f[28] = rs; u[29] = this.highlight == null ? 0xFFFFFFFF : this.highlight;

@@ -781,7 +781,40 @@ Las generalistas muerden algo menos que antes y el mundo se llenaba más. Con mo
 
 ![Escenario «Regiones» a los 4.000 ticks: un mosaico de estrategias por zonas; 3,1 estrategias efectivas](docs/bitacora/34-regiones.jpg)
 
-## 27. Lo que aprendimos: principios
+## 27. Barreras entre regiones
+
+**La idea.** Con regiones, cada zona armaba su comunidad, pero las células iban y venían libremente entre zonas. En la naturaleza, una cordillera, un istmo o un desierto separan poblaciones, que entonces divergen por su cuenta (**especiación alopátrica**). Faltaba probar si pasa lo mismo acá.
+
+**Lo que se agregó** (control «Barreras entre regiones», de 0 a 100 %):
+- **Dónde van las paredes.** Se marcan las casillas del borde entre regiones dominantes, con 2 casillas de grosor (8 unidades).
+- **Los pasos.** Cada casilla del borde lleva el cuantil de un ruido suave. Con barreras = b se cierra la fracción b del borde, y los pasos quedan en tramos continuos, no salpicados.
+- **Las reglas.** Una célula no puede entrar en una pared (se queda y rebota), pero sí salir si quedó adentro. Una hija nunca nace dentro de una pared: si le tocaba, nace en el lugar de la madre.
+- **La vista.** Las paredes se ven grises.
+- **El escenario «Regiones»** viene ahora con el 85 % del borde cerrado.
+
+**Resultado** (mundo 512, 60 especies × 15, la misma semilla con y sin barreras, 85 % del borde cerrado):
+- **F_ST** mide cuánto de la variación genética está entre regiones y no dentro de ellas: 0 = todas iguales. Se calcula sobre 64 pesos de la red.
+- **β de linajes** compara qué linajes viven en cada región, por el tono heredado del genoma (16 clases).
+
+| Semilla | F_ST a 4.000 ticks (sin → con) | F_ST a 8.000 | β de linajes a 8.000 | β de estrategias a 8.000 |
+|---|---|---|---|---|
+| 1 | 0,036 → 0,071 | 0,084 → 0,090 | 0,31 → 0,40 | 0,30 → 0,38 |
+| 2 | 0,041 → 0,070 | 0,053 → 0,104 | 0,22 → 0,49 | 0,29 → 0,38 |
+| 3 | 0,033 → 0,065 | 0,029 → 0,089 | 0,38 → 0,27 | 0,17 → 0,45 |
+| **Media** | **0,037 → 0,069** | **0,055 → 0,094** | 0,30 → 0,39 | **0,25 → 0,40** |
+
+**Lo que muestra:**
+- **Con barreras, los genomas divergen entre regiones casi el doble**, en las tres semillas y en los dos momentos (6 de 6).
+- **Cada región se especializa más:** la diferencia de estrategias sube en las tres semillas.
+- **Los linajes se separan en dos de tres semillas.** En la tercera, a los 8.000 ticks, un linaje cruzó por los pasos y se extendió.
+- **La ocupación baja un poco** (0,87 → 0,80): las paredes ocupan lugar y frenan la recolonización.
+- **Todavía no hay especiación** en sentido estricto: el mundo es clonal y no hay cruzamiento que se pueda interrumpir. Lo que se ve es divergencia por aislamiento.
+
+**Para verlo:** escenario «Regiones» con el color «Estrategia» o «Linaje»; cada compartimento toma su propio color. Desde la consola, `FSimLab.barrierRun` mide F_ST y β.
+
+![Escenario «Regiones» con barreras, a los 3.600 ticks: cada compartimento con su propia comunidad](docs/bitacora/35-barreras.jpg)
+
+## 28. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -799,16 +832,18 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Superficie y volumen; adaptación local | La forma decide cuánto intercambia un organismo con el medio, y la mejor forma depende del ambiente | **Sí, con prueba de competencia.** El tejido denso gana sin exposición (defensa) y el poroso con exposición (alimentación), en 5 de 5 semillas |
 | Exclusión competitiva y partición de nichos (Gause, Hutchinson) | Con un solo recurso gana una sola especie; con varios recursos y un compromiso entre ellos, conviven especialistas | **Sí.** Con luz, nutrientes y restos conviven 2,2–3,4 estrategias efectivas, cada una en su franja |
 | Heterogeneidad ambiental y diversidad β (Whittaker) | Ambientes distintos sostienen comunidades distintas | **Sí.** Con regiones, la composición difiere el triple entre zonas (β 0,31 contra 0,11) |
+| Aislamiento geográfico (alopatría, Mayr) | Poblaciones separadas por una barrera divergen | **Sí, la divergencia.** Con paredes entre regiones, F_ST casi se duplica (0,055 → 0,094, 3 de 3). Especiación no: el mundo es clonal |
 | Imagen de búsqueda y cambio de presa (Tinbergen, Murdoch) | Los depredadores aprenden a buscar la presa común; ser raro protege | **Sí, si la imagen se aprende.** Heredada no hace nada; aprendida, la firma rara gana y la común pierde (8 de 9 comparaciones) |
 | Anoikis | Una célula que se despega de su tejido se suicida | **No está.** Por eso aparecen los «túneles» de soma huérfano |
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 28. Trampas y errores
+## 29. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
 | El navegador usaba un motor viejo en caché | Faltaban parámetros nuevos en el motor cargado | Forzar la recarga de los scripts antes de cada prueba |
+| Un escenario nuevo no aparecía en la página publicada | El menú no mostraba «Regiones», pero el archivo publicado sí lo tenía: el navegador usaba un `main.js` viejo | Los scripts y el estilo llevan una versión (`?v=…`) que cambia con cada publicación |
 | Pilas de células superpuestas | 157 células en un radio de 3 | Compensar la repulsión cuando se llega al tope de vecinas |
 | Células «zombi» con estado NaN (5–8 %) | Marcas de depuración por bits en los shaders | `tanh` con argumento acotado y muerte de células no finitas |
 | Fragmentos con el mismo identificador de cuerpo | Un «cuerpo» de 499 células con radio 275 | Tamaño por componentes conexas en la GPU |
@@ -824,10 +859,10 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 29. Estado actual y próximos pasos
+## 30. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
-- 13 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, más «Nichos» (tres recursos) y «Regiones»;
+- 13 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, más «Nichos» (tres recursos) y «Regiones» (con barreras);
 - organismos clonales que se reproducen con propágulos, línea germinal y tipos de soma con funciones que evolucionan;
 - un panel de datos, un minimapa, una interfaz para el celular y selección de organismos enteros con su composición;
 - un laboratorio para repetir cada experimento.
@@ -843,12 +878,13 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - Con tres recursos (luz con sombra, nutrientes y restos) y genes de estrategia conviven fotosintéticas, consumidoras, descomponedoras y cazadoras, cada una en su franja. Con un ciclo celular mínimo y menos fertilidad, el mundo ya no se satura (ocupación de 0,43 a 0,64).
 - Con depredadoras que aprenden a buscar la presa común, ser raro protege: la firma rara gana y la común pierde en 8 de 9 comparaciones pareadas.
 - Con regiones (someras, fondo, fumarolas, arrecife, mar abierto), cada zona tiene su comunidad: la diferencia entre regiones se triplica (β 0,31 contra 0,11) y hay 3,2 estrategias efectivas.
+- Con barreras entre regiones, los genomas divergen casi el doble entre zonas (F_ST 0,055 → 0,094, 3 de 3 semillas).
 
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
 **Ideas para el siguiente tramo** (esbozadas en [docs/esbozo-mundo.md](docs/esbozo-mundo.md)):
 - que aparezcan cazadoras especialistas (hoy todas evolucionan a generalistas) y probar la toxicidad de las presas (aposematismo);
-- adaptación local medida con trasplantes recíprocos entre regiones, y barreras entre ellas para ver si los linajes divergen;
+- adaptación local medida con trasplantes recíprocos entre regiones, y barreras que suban y bajen con las estaciones (migración ocasional);
 - anoikis: que el soma que se despega de su organismo muera, como en los tejidos reales (eliminaría los «túneles»);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;
 - dejar que la profundidad «adecuada» de cada tipo también evolucione (hoy sale de una regla fija por función);
@@ -874,4 +910,7 @@ FSimLab.nicheBatch([['nichos', N], ['sin frenos', { ...N, bite: 0.15, cycleMin: 
 
 // Regiones: composición de estrategias por región y β, cada 4000 ticks.
 await FSimLab.regionRun({ ...N, bite: 0.1, preyPref: true, regions: true, patchPow: 2 }, { seed: 2 });
+
+// Barreras: F_ST (genes) y β de linajes entre regiones, con 85 % del borde cerrado.
+await FSimLab.barrierRun({ ...N, bite: 0.1, preyPref: true, regions: true, patchPow: 2, barriers: 0.85 }, { seed: 2 });
 ```

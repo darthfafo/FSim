@@ -681,7 +681,66 @@ Con «Equilibrado», 616.000 células cubrían el mundo a los 1.600 ticks: la **
 - un mundo con regiones distintas (aguas someras, fondo, fumarolas, arrecife, mar abierto), cada una con su propia mezcla de luz, nutrientes, restos, riesgo y costo de moverse;
 - depredadoras con **preferencias heredables**: una firma de superficie en cada célula y una imagen de búsqueda en las cazadoras, con un compromiso entre especialista y generalista. Así, ser raro da ventaja («matar al ganador»).
 
-## 25. Lo que aprendimos: principios
+## 25. Depredadoras con preferencias: ser raro protege
+
+**La idea.** Hasta acá una depredadora mordía a cualquier célula ajena. Ser la presa más común no costaba nada, así que nada frenaba a la ganadora. En la naturaleza, los depredadores forman una **imagen de búsqueda** (Tinbergen) y cambian a la presa más abundante (**cambio de presa**, Murdoch). En los microbios, los virus y protistas que «matan al ganador» (Thingstad) mantienen cientos de linajes juntos.
+
+**Lo que se agregó** (casilla «Depredadoras con preferencias»):
+- **Gen 19, firma.** Cada célula tiene una firma química heredable: un ángulo de 0 a 1, neutro para ella.
+- **Gen 20, imagen de búsqueda innata.** El punto de partida de cada cazadora.
+- **Gen 21, especificidad.** El ancho σ de su preferencia, de 0,05 (especialista) a 0,5 (generalista).
+- **El mordisco rinde** (0,2/σ)^0,5 · e^(−d²/2σ²), donde d es la distancia entre la firma de la presa y la imagen de la cazadora. La especialista rinde el doble con su presa y casi nada con las demás. La generalista muerde a todas, pero menos.
+
+**Primer intento: imagen heredada.** No funcionó:
+- El solapamiento entre lo que buscan las cazadoras y lo que hay quedó en 0 a 0,18, igual que sin preferencias.
+- La diversidad de firmas no subió.
+- Aun con un compromiso más fuerte (exponente 1 en lugar de 0,5), σ quedó clavada en 0,4.
+
+Las presas escapan por mutación mucho más rápido de lo que las cazadoras las alcanzan, porque tienen muchos más nacimientos.
+
+**Segundo intento: imagen aprendida.** Así es en la naturaleza: la imagen de búsqueda se aprende, no se hereda.
+- Cada cazadora corre su imagen hacia la firma de las presas que encuentra (5 % por evaluación de la red), y sus hijas la heredan.
+- Se guarda en la mitad alta del registro de daño (RSTATE.z, dos valores f16), sin agrandar la memoria.
+- Al principio aprendía sólo de las mordidas que le salían bien. Entonces una especialista nunca aprendía a cazar algo distinto de lo que ya buscaba. Aprender de los encuentros lo resolvió.
+
+**Resultado del seguimiento:** el solapamiento subió a 0,33–0,65. Las cazadoras siguen a las presas comunes.
+
+**La prueba decisiva: ventaja de lo raro** (`FSimLab.rareTest`).
+- Las presas son idénticas salvo la firma: 0,25 o 0,75, lo más lejos posible.
+- Las cazadoras también son idénticas entre sí.
+- Una firma empieza rara (10 %) o común (90 %).
+- Se mide el cambio de su fracción entre los 1.000 y los 3.000 ticks, con y sin preferencias, en la misma semilla.
+
+| Firma 0,75 al… | Con preferencias | Sin preferencias | Diferencia (con − sin) |
+|---|---|---|---|
+| 10 % (rara), semillas 1–6 | +0,05 · +0,13 · +0,58 · +0,30 · +0,03 · −0,06 | +0,04 · −0,02 · 0,00 · +0,36 · −0,05 · −0,10 | **+0,14** de media, positiva en 5 de 6 |
+| 90 % (común), semillas 1–3 | −0,17 · −0,12 · +0,14 | −0,12 · +0,10 · +0,19 | **−0,11** de media, negativa en 3 de 3 |
+
+**Lo que muestra:**
+- **Con preferencias, la misma firma gana cuando es rara y pierde cuando es común.** Es **selección dependiente de la frecuencia negativa**, el mecanismo que mantiene la diversidad, y aparece en 8 de 9 comparaciones.
+- **El efecto es modesto y ruidoso:** el azar mueve la fracción tanto como la selección. Por eso hace falta la comparación pareada.
+- **La especificidad evoluciona hacia generalista** (σ ≈ 0,2–0,4). Todavía no aparecen especialistas.
+
+**En el escenario «Nichos»** (3 semillas, 8.000 ticks):
+
+| | Estrategias efectivas | Ocupación |
+|---|---|---|
+| Sin preferencias, mordisco 0,08 | 1,80 · 2,53 · 2,33 (media 2,22) | 0,70 · 0,45 · 0,65 (0,60) |
+| Con preferencias, mordisco 0,08 | 1,71 · 2,93 · 2,54 (2,39) | 0,91 · 0,91 · 0,71 (0,84) |
+| **Con preferencias, mordisco 0,10** | 2,57 · 2,24 · 2,59 (**2,47**) | 0,73 · 0,67 · 0,71 (0,70) |
+
+Las generalistas muerden algo menos que antes y el mundo se llenaba más. Con mordisco 0,10 se compensa, y así quedó el escenario.
+
+**Nota:** los genes nuevos usan números del sorteo inicial, así que las fundadoras de cada semilla cambiaron respecto de la etapa 24. Por eso la base sin preferencias se volvió a medir con el código nuevo.
+
+**Para verlo:**
+- **Color «Firma»:** el tono es la firma; las cazadoras, pálidas, llevan el tono de la firma que buscan.
+- **Fila «Presas» del panel:** firmas efectivas, solapamiento y σ media de las cazadoras.
+- **El inspector** muestra la firma y, en las cazadoras, qué buscan y si son especialistas.
+
+![Escenario «Nichos» con el color «Firma» a los 3.500 ticks: manchas de presas con firmas distintas; las cazadoras, pálidas, del tono que buscan. Panel: 8,1 firmas efectivas y 63 % de solapamiento](docs/bitacora/33-firmas.jpg)
+
+## 26. Lo que aprendimos: principios
 
 Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) comparten un patrón: unidades que se reproducían solas pasan a reproducirse como parte de un todo. Esto es lo que se reprodujo en FSim y lo que no:
 
@@ -698,11 +757,12 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Atractores de redes de regulación (Kauffman) | Cada tipo celular es un estado estable de la misma red | La memoria recurrente lo permite; el color «Estado» lo muestra |
 | Superficie y volumen; adaptación local | La forma decide cuánto intercambia un organismo con el medio, y la mejor forma depende del ambiente | **Sí, con prueba de competencia.** El tejido denso gana sin exposición (defensa) y el poroso con exposición (alimentación), en 5 de 5 semillas |
 | Exclusión competitiva y partición de nichos (Gause, Hutchinson) | Con un solo recurso gana una sola especie; con varios recursos y un compromiso entre ellos, conviven especialistas | **Sí.** Con luz, nutrientes y restos conviven 2,2–3,4 estrategias efectivas, cada una en su franja |
+| Imagen de búsqueda y cambio de presa (Tinbergen, Murdoch) | Los depredadores aprenden a buscar la presa común; ser raro protege | **Sí, si la imagen se aprende.** Heredada no hace nada; aprendida, la firma rara gana y la común pierde (8 de 9 comparaciones) |
 | Anoikis | Una célula que se despega de su tejido se suicida | **No está.** Por eso aparecen los «túneles» de soma huérfano |
 
 **Una lección general:** casi siempre que algo «no aparecía», la causa no era el parámetro sino que **faltaba una razón para que la evolución lo eligiera**. Pasó con la adhesión, que era gratis; con el soma, que no ayudaba a nadie; y con el tamaño, que no protegía. También faltaba a veces un **sustrato físico donde pudiera existir**: organismos separados, con interior.
 
-## 26. Trampas y errores
+## 27. Trampas y errores
 
 | Qué pasó | Cómo lo vimos | Arreglo |
 |---|---|---|
@@ -722,7 +782,7 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 | Más cohesión por tipo apilaba células | Empaquetamiento 2–4 con cohesión 2,5 | Adhesión del mismo tipo sin acercarlas (`homoAdh`) |
 | Intercambios que no ordenaban | Organelas igual con y sin ellos | Contarlos en la GPU (390 por tick) y ver que el peso del gen era casi cero: base de 1 |
 
-## 27. Estado actual y próximos pasos
+## 28. Estado actual y próximos pasos
 
 **Hoy FSim tiene:**
 - 12 escenarios, desde «Equilibrado» hasta «Organismos complejos», que es el inicial, y «Nichos», con tres recursos;
@@ -739,11 +799,12 @@ Las «grandes transiciones» de la evolución (Maynard Smith y Szathmáry) compa
 - La porosidad del tejido es la primera forma con ventaja evolutiva medible: denso sin exposición, poroso con exposición.
 - Un arranque con menos células da más espacio al principio. Lo que importa es mantener muchas especies: 160 especies de 15 células llenan el mundo hacia los ~1000 ticks (antes ~750), con más linajes conviviendo y casi la misma multicelularidad. En cambio, 40 especies de 30 células llenan el mundo más tarde pero pierden los organismos complejos, porque con pocos genomas al azar es raro que alguno sepa formarlos.
 - Con tres recursos (luz con sombra, nutrientes y restos) y genes de estrategia conviven fotosintéticas, consumidoras, descomponedoras y cazadoras, cada una en su franja. Con un ciclo celular mínimo y menos fertilidad, el mundo ya no se satura (ocupación de 0,43 a 0,64).
+- Con depredadoras que aprenden a buscar la presa común, ser raro protege: la firma rara gana y la común pierde en 8 de 9 comparaciones pareadas.
 
 **Lo pendiente:** que las organelas sean nítidas en todas las semillas (hoy van de 0,14 a 0,41) y que el orden no pierda fuerza al haber tanto soma.
 
-**Ideas para el siguiente tramo** (las dos primeras, esbozadas en [docs/esbozo-mundo.md](docs/esbozo-mundo.md)):
-- depredadoras con preferencias heredables (imagen de búsqueda), para que ser raro dé ventaja;
+**Ideas para el siguiente tramo** (esbozadas en [docs/esbozo-mundo.md](docs/esbozo-mundo.md)):
+- que aparezcan cazadoras especialistas (hoy todas evolucionan a generalistas) y probar la toxicidad de las presas (aposematismo);
 - un mundo con regiones distintas, donde lo denso y lo poroso, y cada estrategia, se repartan el espacio;
 - anoikis: que el soma que se despega de su organismo muera, como en los tejidos reales (eliminaría los «túneles»);
 - la entrada de profundidad (`depthInput`, ya en el motor) ayuda mucho en una semilla: probarla con el deslizamiento en más semillas;

@@ -535,6 +535,53 @@
     return rows;
   }
 
+  // ── Ventaja de lo raro (selección dependiente de la frecuencia) ──────────
+  // Presas idénticas salvo la firma (gen 19): una fracción `rare` con firma 0,75 y el resto con 0,25
+  // (lo más lejos posible), más un tercio de depredadoras idénticas. Devuelve la fracción de presas
+  // cuya firma está en la mitad de la rara. Si crece desde `rare`, ser raro da ventaja.
+  async function rareTest(cfg, opt) {
+    opt = Object.assign({ seed: 1, ticks: 4000, every: 1000, rare: 0.1, founders: 90, baseSeed: 11, baseTicks: 4000 }, opt);
+    const e = root.FSimApp.engine;
+    const bcfg = opt.baseCfg || cfg;
+    if (!lab.rareBases || lab.rareBasesKey !== JSON.stringify([bcfg, opt.baseSeed])) {
+      await trial(bcfg, { seed: opt.baseSeed, ticks: opt.baseTicks, every: opt.baseTicks });
+      const s = await snapshot(e), GV = s.GV, cnt = new Map();
+      for (let i = 0; i < s.MAX; i++) { const gw = s.meta[i * 4 + 3]; if (gw) cnt.set(gw - 1, (cnt.get(gw - 1) || 0) + 1); }
+      const asF = g => { const o = new Float32Array(GV * 8); for (let k = 0; k < GV * 8; k++) o[k] = f16(s.genomes[g * GV * 8 + k]); o[4] = o[5] = o[6] = o[7] = 0; return o; };
+      const list = [...cnt.entries()].map(([g, n]) => ({ g, n, diet: f16(s.genomes[g * GV * 8 + 1]) })).sort((a, b) => b.n - a.n);
+      lab.rareBases = { prey: asF(list.find(o => o.diet < 0.4).g), pred: asF((list.find(o => o.diet >= 0.4) || list[0]).g) };
+      lab.rareBasesKey = JSON.stringify([bcfg, opt.baseSeed]);
+    }
+    const B = lab.rareBases, orig = e.randomGenome.bind(e);
+    let k = 0;
+    const nPrey = Math.round(opt.founders * 2 / 3), nRare = Math.max(1, Math.round(nPrey * opt.rare));
+    e.randomGenome = (rand, hue) => {
+      const j = k++, isPred = j % 3 === 2, g = (isPred ? B.pred : B.prey).slice();
+      g[0] = hue === undefined ? rand() : hue;
+      // Las raras, repartidas entre las presas fundadoras (una de cada nPrey/nRare).
+      if (!isPred) { const pi = j - Math.floor(j / 3), isRare = pi % Math.max(1, Math.round(nPrey / nRare)) === 0 && pi / Math.round(nPrey / nRare) < nRare; g[27] = isRare ? 1.5 : 0.5; }
+      return g;
+    };
+    const rows = [];
+    const prev = lab.onRow;
+    lab.onRow = async () => {
+      const s = await snapshot(e), GV = s.GV;
+      let prey = 0, rare = 0;
+      for (let i = 0; i < s.MAX; i++) {
+        const gw = s.meta[i * 4 + 3];
+        if (!gw) continue;
+        const b = (gw - 1) * GV * 8;
+        if (f16(s.genomes[b + 1]) >= 0.4) continue;
+        const sg = 0.5 * f16(s.genomes[b + 27]), sf = sg - Math.floor(sg);
+        prey++; if (Math.abs(sf - 0.75) < 0.25) rare++;
+      }
+      rows.push({ tick: s.tick, prey, frac: +(rare / Math.max(1, prey)).toFixed(3) });
+    };
+    try { await trial(cfg, { seed: opt.seed, ticks: opt.ticks, every: opt.every, founders: opt.founders }); }
+    finally { e.randomGenome = orig; lab.onRow = prev; }
+    return rows;
+  }
+
   // ── Nichos (recursos múltiples) ──────────────────────────────────────────
   // Estrategia dominante de cada célula: luz, nutrientes, restos o caza (dieta ≥ 0,4). Devuelve las
   // fracciones, el número efectivo de estrategias (e^H), cuánta luz recibe en promedio cada grupo
@@ -589,6 +636,68 @@
     return 'ok';
   }
 
-  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, FEATS, results: [], status: '' };
+  // ── Depredadoras con preferencias ────────────────────────────────────────
+  // Firmas de las presas e imágenes de búsqueda de las cazadoras en 16 clases; firmas efectivas
+  // (e^H), solapamiento Σ min(p, q), σ media de las cazadoras y linajes efectivos (genomas, e^H).
+  function preyStats(s) {
+    const GV = s.GV, sig = new Array(16).fill(0), img = new Array(16).fill(0), gcount = new Map();
+    // Imagen de búsqueda aprendida: mitad alta de RSTATE.z (f16).
+    const stU = new Uint32Array(s.ST.buffer, s.ST.byteOffset, s.ST.length), learned = i => f16(stU[i * 4 + 2] >>> 16);
+    let np = 0, nh = 0, sw = 0;
+    for (let i = 0; i < s.MAX; i++) {
+      const gw = s.meta[i * 4 + 3];
+      if (!gw) continue;
+      const b = (gw - 1) * GV * 8, fr = v => v - Math.floor(v);
+      gcount.set(gw, (gcount.get(gw) || 0) + 1);
+      if (f16(s.genomes[b + 1]) >= 0.4) {
+        nh++; img[Math.min(15, (learned(i) * 16) | 0)]++;
+        sw += 0.05 + 0.45 / (1 + Math.exp(-f16(s.genomes[b + 29])));
+      } else { np++; sig[Math.min(15, (fr(0.5 * f16(s.genomes[b + 27])) * 16) | 0)]++; }
+    }
+    // Ajuste local: para cada cazadora, el rendimiento medio (campana de su σ) contra las presas de su
+    // zona (casillas de 32 × 32) dividido por el rendimiento contra todas las presas del mundo.
+    // > 1 = las cazadoras están adaptadas a las presas de su zona.
+    const Z = 32, nz = Math.ceil(s.W / Z), zone = new Map(), hunt = [];
+    const bell = (a, b, w) => { const d = Math.abs(a - b), dc = Math.min(d, 1 - d); return Math.exp(-dc * dc / (2 * w * w)); };
+    for (let i = 0; i < s.MAX; i++) {
+      const gw = s.meta[i * 4 + 3];
+      if (!gw) continue;
+      const b = (gw - 1) * GV * 8, fr = v => v - Math.floor(v);
+      const zk = ((s.A[i * 4] / Z) | 0) * nz + ((s.A[i * 4 + 1] / Z) | 0);
+      if (f16(s.genomes[b + 1]) >= 0.4) hunt.push([zk, learned(i), 0.05 + 0.45 / (1 + Math.exp(-f16(s.genomes[b + 29])))]);
+      else { let h = zone.get(zk); if (!h) zone.set(zk, h = new Array(16).fill(0)); h[Math.min(15, (fr(0.5 * f16(s.genomes[b + 27])) * 16) | 0)]++; }
+    }
+    let locS = 0, gloS = 0, nl = 0;
+    for (let k = 0; k < hunt.length; k += Math.max(1, (hunt.length / 3000) | 0)) {
+      const [zk, im, w] = hunt[k], h = zone.get(zk);
+      if (!h) continue;
+      const tot = h.reduce((a, v) => a + v, 0);
+      let lm = 0, gm = 0;
+      for (let c = 0; c < 16; c++) { const m = bell((c + 0.5) / 16, im, w); lm += m * h[c] / tot; gm += m * sig[c] / Math.max(np, 1); }
+      if (gm > 0) { locS += lm; gloS += gm; nl++; }
+    }
+    let H = 0, ov = 0, Hg = 0;
+    sig.forEach((v, k) => { const p = v / Math.max(np, 1); if (p > 0) H -= p * Math.log(p); ov += Math.min(p, img[k] / Math.max(nh, 1)); });
+    const n = np + nh;
+    for (const c of gcount.values()) { const p = c / n; Hg -= p * Math.log(p); }
+    return { tick: s.tick, n, hunters: +(nh / Math.max(n, 1)).toFixed(3), firmas: +Math.exp(H).toFixed(2), overlap: +(nh ? ov : 0).toFixed(2), width: +(sw / Math.max(nh, 1)).toFixed(2), local: nl ? +(locS / gloS).toFixed(2) : null, genomas: +Math.exp(Hg).toFixed(1), sig, img };
+  }
+  async function preyRun(cfg, opt) {
+    opt = Object.assign({ seed: 1, size: 512, ticks: 8000, every: 2000, founders: 60, cellsPerFounder: 15 }, opt);
+    const A = root.FSimApp, e = A.engine;
+    A.state.running = false;
+    while (e.inFlight) await e.device.queue.onSubmittedWorkDone();
+    if (e.p.worldSize !== opt.size) await e.configure(opt.size);
+    e.p = Object.assign({}, root.FSimGPU.GPU_DEFAULTS, { worldSize: opt.size, founders: opt.founders, cellsPerFounder: opt.cellsPerFounder }, cfg);
+    A.reset(opt.seed);
+    const rows = [];
+    for (let t = 0; t < opt.ticks; t += opt.every) {
+      await e.runTicks(Math.min(opt.every, opt.ticks - t), 32);
+      rows.push(preyStats(await snapshot(e)));
+    }
+    return rows;
+  }
+
+  const lab = { snapshot, analyze, trial, summarize, search, table, go, row, look, pickBases, compete, niche, nicheRun, nicheBatch, preyStats, preyRun, rareTest, FEATS, results: [], status: '' };
   root.FSimLab = lab;
 })(window);

@@ -304,7 +304,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
       <div class="stat"><div class="n">1.000.000</div><div class="t">células simuladas a la vez, cada una con física, metabolismo y red neuronal</div></div>
       <div class="stat"><div class="n grad">24→24→14</div><div class="t">neuronas por genoma: lo que ve, lo que piensa y lo que hace cada célula</div></div>
       <div class="stat"><div class="n">0</div><div class="t">líneas de código que digan «armá un organismo»</div></div>
-      <div class="stat"><div class="n">24</div><div class="t">etapas, de un punto que come a organismos de miles de células</div></div>
+      <div class="stat"><div class="n">25</div><div class="t">etapas, de un punto que come a organismos de miles de células</div></div>
     </div>
 
     <!-- ── Qué es ───────────────────────────────────────────────────── -->
@@ -533,6 +533,13 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
           <p>Con un solo alimento, siempre ganaba una sola estrategia. Sumamos luz (con sombra), nutrientes en manchas y restos de las muertas, y tres genes para repartirse entre ellos. Ahora conviven fotosintéticas en la franja iluminada, consumidoras en la oscura, descomponedoras y cazadoras. Además, el mundo ya no se llena entero: queda espacio libre.</p>
           <div class="take"><span class="chip ok">2 a 3,4 estrategias a la vez</span><span class="chip ok">cada una en su zona</span><span class="chip no">restos sin sedimento</span></div>
         </div><img src="../docs/bitacora/32-nichos.jpg" alt="Mundo con fotosintéticas, consumidoras y cazadoras" loading="lazy"></div></div>
+
+        <div class="step rv"><div class="dot">17</div><div class="box"><div class="tx">
+          <div class="when">Ecología</div>
+          <h3>Ser raro protege</h3>
+          <p>Le dimos a cada célula una firma química y a las cazadoras una preferencia. Si la preferencia se hereda, las presas escapan y no pasa nada. Si se aprende, como en los animales reales, las cazadoras persiguen a la presa más común y la rara sale ganando: la misma firma gana cuando es rara y pierde cuando es común.</p>
+          <div class="take"><span class="chip ok">8 de 9 pruebas</span><span class="chip ok">imagen aprendida</span><span class="chip no">imagen heredada</span></div>
+        </div><img src="../docs/bitacora/33-firmas.jpg" alt="Presas coloreadas por su firma química y cazadoras pálidas" loading="lazy"></div></div>
       </div>
     </section>
 
@@ -577,6 +584,7 @@ h2 { font-size: clamp(36px, 5.6vw, 72px); line-height: 1; letter-spacing: -0.045
 
         <!-- Química y ecología -->
         <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Exclusión competitiva y nichos<small>Gause, 1934</small></h3><p>Dos especies que comen exactamente lo mismo no conviven: la mejor desplaza a la otra. Conviven si se reparten los recursos.</p><p class="in"><b>En FSim:</b> luz con sombra, nutrientes y restos, con un compromiso convexo entre ellos. Las especialistas se reparten el mundo por franjas.</p><span class="st ok">funcionó</span></article>
+        <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Imagen de búsqueda<small>Tinbergen · Murdoch</small></h3><p>Los depredadores aprenden a buscar la presa que más ven y cambian cuando otra se vuelve común. Así, ser raro protege.</p><p class="in"><b>En FSim:</b> cada célula tiene una firma química. Las cazadoras corren su imagen hacia lo que encuentran; la firma rara gana en 8 de 9 pruebas.</p><span class="st ok">funcionó</span></article>
         <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Reacción–difusión<small>Turing, 1952</small></h3><p>Dos sustancias que se esparcen a distinta velocidad pueden formar manchas y rayas solas.</p><p class="in"><b>En FSim:</b> dos señales: A difunde poco y se degrada rápido; B llega lejos. Salen laberintos y franjas.</p><span class="st ok">funcionó</span></article>
         <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3><em>Quorum sensing</em></h3><p>Las bacterias miden cuántas son por la concentración de una molécula que todas liberan.</p><p class="in"><b>En FSim:</b> cada célula suelta un poco de B: en una colonia hay más en el centro que en el borde.</p><span class="st ok">funcionó</span></article>
         <article class="pc chem" data-k="chem"><span class="tag">Química y ecología</span><h3>Desechos tóxicos</h3><p>Lo que una colonia excreta puede intoxicarla si se acumula.</p><p class="in"><b>En FSim:</b> B puede ser algo tóxica: el centro de las colonias densas cuesta más, y eso diferencia centro de borde.</p><span class="st mid">opcional</span></article>

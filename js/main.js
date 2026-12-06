@@ -55,8 +55,8 @@
     },
     {
       id: 'nichos', label: 'Nichos', gpuOnly: true, view: 'trophic',
-      desc: 'Tres maneras de alimentarse: luz (arriba y abajo hay una franja iluminada; a la sombra de otras se recibe menos), nutrientes en manchas y restos de las muertas. Especializarse rinde, así que aparecen fotosintéticas, consumidoras, descomponedoras y cazadoras, cada una en su zona. Verde: luz · azul: nutrientes · ocre: restos · rojo: caza.',
-      p: { resources: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.08, cycleMin: 40, fertility: 0.6, patchPow: 4 },
+      desc: 'Tres maneras de alimentarse: luz (arriba y abajo hay una franja iluminada; a la sombra de otras se recibe menos), nutrientes en manchas y restos de las muertas. Especializarse rinde, así que aparecen fotosintéticas, consumidoras, descomponedoras y cazadoras, cada una en su zona. Las cazadoras aprenden a buscar la presa más común: ser raro protege (color «Firma»). Verde: luz · azul: nutrientes · ocre: restos · rojo: caza.',
+      p: { resources: true, lightFlux: 0.25, detDecay: 0.0003, bite: 0.1, preyPref: true, cycleMin: 40, fertility: 0.6, patchPow: 4 },
     },
     {
       id: 'complejos', label: 'Organismos complejos', gpuOnly: true, view: 'celltype',
@@ -280,6 +280,7 @@
     if ('divPolarity' in engine.p) $('divPolarity').checked = !!engine.p.divPolarity;
     if ('porosity' in engine.p) $('porosity').checked = !!engine.p.porosity;
     if ('resources' in engine.p) $('resources').checked = !!engine.p.resources;
+    if ('preyPref' in engine.p) $('preyPref').checked = !!engine.p.preyPref;
     $('speedOut').textContent = `${$('speed').value} pasos/frame`;
     state.stepsPerFrame = +$('speed').value;
   }
@@ -309,6 +310,7 @@
       if (!engine.p.bond) engine.p.bond = 0.6;
     }
   });
+  $('preyPref').addEventListener('change', e => { if (engine && 'preyPref' in engine.p) engine.p.preyPref = e.target.checked; });
   $('resources').addEventListener('change', e => { if (engine && 'resources' in engine.p) engine.p.resources = e.target.checked; });
   bindRange('lightFlux', 'lightFlux', v => (v === 0 ? 'sin luz' : v.toFixed(2)), v => { engine.p.lightFlux = v; });
   bindRange('lightBands', 'lightBands', v => (v === 0 ? 'pareja' : `${Math.round(v * 100)} %`), v => { engine.p.lightBands = v; });
@@ -1070,6 +1072,18 @@
           b(pctf(st[3] / tot), 'caza'),
           b(num(Math.exp(Hs)), 'efectivas'),
         ], 'Con recursos múltiples: fracción de células según su estrategia principal (genes 16–18; caza = dieta carnívora ≥ 0,4) y número efectivo de estrategias (e^H, de 1 a 4)');
+      }
+      if (s.prey) {
+        // Firmas efectivas de las presas (e^H, 16 clases) y solapamiento entre lo que buscan las
+        // cazadoras y lo que hay (Σ min(p, q), de 0 a 1): alto = las cazadoras siguen a las presas comunes.
+        const P = s.prey, ps = P.sig.reduce((a, v) => a + v, 0), qs = P.img.reduce((a, v) => a + v, 0);
+        let Hp = 0, ov = 0;
+        P.sig.forEach((v, k) => { const p = v / Math.max(ps, 1); if (p > 0) Hp -= p * Math.log(p); ov += Math.min(p, P.img[k] / Math.max(qs, 1)); });
+        html += row('Presas', [
+          b(num(Math.exp(Hp)), 'firmas efectivas'),
+          qs ? b(pctf(ov), 'solapamiento') : '',
+          qs ? b(P.width.toFixed(2).replace('.', ','), 'σ media de las cazadoras') : '',
+        ], 'Con depredadoras con preferencias: diversidad de firmas químicas de las presas (e^H sobre 16 clases, de 1 a 16); solapamiento entre las firmas que buscan las cazadoras y las que tienen las presas (alto = persiguen a las comunes); ancho medio de su preferencia (0,05 especialista, 0,5 generalista)');
       }
       if (s.reserve != null) html += row('Energía', [
         b(num(s.reserve, 2), 'reserva media (e/m)'),

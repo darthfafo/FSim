@@ -93,7 +93,14 @@ cambian a la presa más abundante (**prey switching**, Murdoch, 1969). En microb
 los protistas que «matan al ganador» (Thingstad, 2000) mantienen cientos de linajes en el mismo
 lugar.
 
-**Propuesta: tres genes nuevos** (bloque 3 del genoma, genes 19 a 21, hoy libres):
+> **Implementado** (etapa 25 de la bitácora), con un cambio importante respecto del plan: la
+> imagen de búsqueda heredada no funcionó, porque las presas escapan por mutación más rápido de lo
+> que las cazadoras las alcanzan. Funciona cuando **se aprende**: cada cazadora corre su imagen hacia
+> la firma de las presas que encuentra, y sus hijas la heredan. El gen 20 queda como imagen innata
+> de partida. Resultado: la firma rara gana más con preferencias que sin ellas en 8 de 9
+> comparaciones pareadas. La especificidad, en cambio, evoluciona hacia generalista (σ ≈ 0,2–0,4).
+
+**Propuesta original: tres genes nuevos** (bloque 3 del genoma, genes 19 a 21, hoy libres):
 
 | Gen | Nombre | Qué hace |
 |---|---|---|
@@ -142,7 +149,7 @@ rinde        = bite · (1/σ)^0,5 · coincidencia / normalización
 ## 4. Orden sugerido
 
 1. **Mundo sin saturar.** Hecho: el escenario «Nichos» queda con una ocupación de 0,43 a 0,64.
-2. **Depredadores con preferencias.** Es poco código (tres genes y una línea en el mordisco) y su
-   efecto se mide bien con las herramientas que ya hay.
+2. **Depredadores con preferencias.** Hecho, con la imagen de búsqueda aprendida: ser raro da
+   ventaja. Falta que aparezcan especialistas y probar la toxicidad (aposematismo).
 3. **Regiones.** Es más trabajo (el mapa, los modificadores y la vista), pero junta todo: cada
    región premia una estrategia, una forma y una defensa distintas.

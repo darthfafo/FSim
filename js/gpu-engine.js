@@ -21,7 +21,7 @@
   const BCAP = 1 << 15;         // nacimientos máximos por tick
   const SAMPLE_N = 4096;        // células muestreadas para el espacio de rasgos
   const TS = 12;                // floats por muestra
-  const CTRL_N = 32, STATS_N = 128, INSP_N = 52;
+  const CTRL_N = 32, STATS_N = 128, INSP_N = 56;
   const PICK_MODES = { pick: 1, id: 2, body: 3, find: 4, biggest: 5 };
   // Red: 24 entradas → 24 ocultas (tanh) → 14 salidas. Pesos en f16, en bloques
   // vec4<u32> de 8 pesos: [cabecera] [genes de forma y función ×2] [24 filas × 3 bloques] [14 filas × 3] [sesgos ×2]
@@ -125,6 +125,9 @@
     detYield: 1,          // energía por unidad de restos (frente a 1 de los nutrientes)
     detDiff: 0.3,         // difusión de los restos relativa a la de los nutrientes (se esparcen más despacio)
     tradeoff: 2,          // compromiso entre estrategias: rendimiento = reparto^k (k > 1: especializarse rinde)
+    learnRate: 0.05,      // cuánto se corre la imagen de búsqueda hacia lo que muerde, por evaluación de la red
+    prefPow: 0.5,         // compromiso especialista/generalista: altura de la campana = (0,2/σ)^k
+    preyPref: false,      // depredadoras con preferencias: firma (gen 19), imagen de búsqueda (20) y especificidad (21)
     cycleMin: 0,          // ciclo celular: ticks mínimos entre dos divisiones de una célula (0 = sin mínimo)
     divPolarity: false,   // gen 14: eje de división radial (filamentos, ramas) o tangencial (formas redondas)
     swapEvery: 1,         // cada cuántos ticks se proponen intercambios (cada 2 rinde menos)
@@ -161,10 +164,11 @@
     { value: 'state', label: 'Estado', hint: 'Color = estado de la red de cada célula (memoria y salidas). Revela capas y tipos celulares dentro de una colonia.' },
     { value: 'body', label: 'Cuerpo', hint: 'Cada organismo con su propio tono dentro del color de su linaje. El borde (pocas vecinas del mismo cuerpo) brilla más. Útil con el modo cuerpos.' },
     { value: 'trophic', label: 'Estrategia', hint: 'Cómo se alimenta cada célula (con recursos múltiples): verde = luz · azul = nutrientes · ocre = restos · rojo = caza. Las mezclas, en tonos intermedios.' },
+    { value: 'signature', label: 'Firma', hint: 'Con depredadoras con preferencias: el tono es la firma química de cada célula. Las cazadoras, pálidas, llevan el tono de la firma que buscan.' },
     { value: 'celltype', label: 'Tipos', hint: 'Tipo celular (con línea germinal): gris = célula suelta · ámbar = germen de un organismo · azul = coraza · verde = absorbente · magenta = motora. Sin línea germinal, el linaje en tenue.' },
   ];
 
-  const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5, celltype: 6, trophic: 7 };
+  const COLOR_MODE_INDEX = { lineage: 0, behavior: 1, energy: 2, signals: 3, state: 4, body: 5, celltype: 6, trophic: 7, signature: 8 };
   const CELL_TYPES = ['germen', 'soma · coraza (menos daño)', 'soma · absorbente (más nutrientes)', 'soma · motora (más velocidad)'];
 
   // Reparto de la estrategia de alimentación en palabras: «luz 70 % · nutrientes 20 % · restos 10 %».
@@ -373,6 +377,7 @@ struct Params {
   adultSpan: f32, porosity: f32, porForce: f32, cycleMin: f32,
   resources: f32, lightFlux: f32, lightBands: f32, detDecay: f32,
   detFrac: f32, tradeoff: f32, detDiff: f32, detYield: f32,
+  preyPref: f32, prefPow: f32, learnRate: f32, ppad2: f32,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -890,6 +895,10 @@ fn thinkCell(i: u32, thinkNow: bool) {
   var nN = 0.0;
   var nK = 0.0;
   var gain = 0.0;
+  // RSTATE.z = [daño reciente, imagen de búsqueda aprendida] (dos f16). La imagen se corre hacia la
+  // firma de lo que la célula muerde: el «aprendizaje» de la imagen de búsqueda (Tinbergen).
+  let stz = unpack2x16float(bitcast<u32>(st.z));
+  var lv = vec2f(0.0);
   var spent = 0.0;
   var kinTouch = 0.0;
   var mv = vec2f(0.0);
@@ -985,6 +994,17 @@ fn thinkCell(i: u32, thinkNow: bool) {
                 let gf = clamp(P.gape * gapeOf(aux.w) / ay.y, 0.0, 1.0);
                 bm *= gf * gf;
               }
+              // Preferencias: la depredadora rinde según cuánto se parece la firma de la presa a su imagen de búsqueda.
+              if (P.preyPref > 0.5) {
+                let wj = metaB[j].w;
+                if (wj != 0u) {
+                  let sj = signatureOf(wj - 1u);
+                  bm = min(bm * preyMatch(sj, stz.y, prefWidth(g), P.prefPow), mj * 0.5);
+                  // Aprende de las presas que encuentra (no sólo de las que muerde bien): así la imagen se
+                  // corre hacia la presa más común de su zona, como el cambio de presa de Murdoch.
+                  lv += vec2f(cos(6.2831853 * sj), sin(6.2831853 * sj));
+                }
+              }
               let ej = max(upk(n1.x).x, 0.0);
               gain += (bm + ej * (bm / mj)) * P.predYield;
               atomicAdd(&atom[DMG + j], u32(bm * FX));
@@ -1062,7 +1082,7 @@ fn thinkCell(i: u32, thinkNow: bool) {
     let i1 = vec4f(tanhs(dot(fG, fwd)), tanhs(dot(fG, lft)), nN / 8.0, select(0.0, nK / nN, nN > 0.0));
     let i2 = vec4f(dot(kv, fwd), dot(kv, lft), dot(fv, fwd), dot(fv, lft));
     let i3 = vec4f(tanhs(aC * 0.5), tanhs(dot(aG, fwd)), tanhs(dot(aG, lft)), tanhs(bC * 0.5));
-    let i4 = vec4f(tanhs(dot(bG, fwd)), tanhs(dot(bG, lft)), st.z, st.x);
+    let i4 = vec4f(tanhs(dot(bG, fwd)), tanhs(dot(bG, lft)), unpack2x16float(bitcast<u32>(st.z)).x, st.x);
     // Con línea germinal, la última entrada dice si la célula es soma (si no, su edad).
     // Con entrada de profundidad (modo cuerpos), el reloj interno se cambia por «cuán al borde de mi
     // organismo estoy»: −1 en el centro (parientes en todas direcciones), +1 en el borde o sola.
@@ -1137,7 +1157,12 @@ ${nnWGSL()}
   // La señal B acumulada puede ser tóxica (desecho): castiga el centro de las colonias densas.
   if (P.sigTox > 0.0) { spent += P.sigTox * field[SIG + SN + si]; }
   if (gain > 0.0) { atomicAdd(&atom[XFER + i], u32(gain * FX)); }
-  cells[RSTATE + i] = vec4f(m0, m1, st.z, spent);
+  var img = stz.y;
+  if (P.preyPref > 0.5 && dot(lv, lv) > 1e-12) {
+    let tgt = fract(atan2(lv.y, lv.x) / 6.2831853);
+    img = fract(img + P.learnRate * (fract(tgt - img + 0.5) - 0.5));
+  }
+  cells[RSTATE + i] = vec4f(m0, m1, bitcast<f32>(pack2x16float(vec2f(stz.x, img))), spent);
   // Zona de crecimiento (gen 14): con polaridad > 0 sólo se dividen las puntas (pocas vecinas del
   // cuerpo en contacto), como las hifas de un hongo o un alga filamentosa: el organismo crece en
   // filamentos y ramas. Con < 0 sólo se divide el interior (muchas vecinas): crece compacto.
@@ -1269,7 +1294,8 @@ ${nnWGSL()}
   }
   cells[RA + i] = nb;
   cells[RBODY + i] = vec4f(m, e, age, body.w);
-  cells[RSTATE + i].z = min(dmg / max(m, 0.1) * 8.0, 1.0);
+  let szk = unpack2x16float(bitcast<u32>(cells[RSTATE + i].z));
+  cells[RSTATE + i].z = bitcast<f32>(pack2x16float(vec2f(min(dmg / max(m, 0.1) * 8.0, 1.0), szk.y)));
   // Inhibición de la proliferación por contacto: apretada (presión alta) no se divide.
   let crowded = P.crowdLimit > 0.0 && unpack2x16float(bitcast<u32>(cells[RAUX + i].w)).x > P.crowdLimit;
   // El soma sólo se divide si le quedan divisiones (bits 26–29): crece en su sitio, como un tejido.
@@ -1341,7 +1367,8 @@ fn mutateGenome(src: u32, dst: u32) {
   cth = cth - 6.2831853 * floor(cth / 6.2831853);
   cells[RBODY + c] = vec4f(hm, he, 0.0, cth);
   let st = cells[RSTATE + p];
-  cells[RSTATE + c] = vec4f(st.x, st.y, 0.0, 0.0);
+  // La hija hereda la imagen de búsqueda aprendida por la madre (no el daño).
+  cells[RSTATE + c] = vec4f(st.x, st.y, bitcast<f32>(pack2x16float(vec2f(0.0, unpack2x16float(bitcast<u32>(st.z)).y))), 0.0);
   cells[ROUT + c] = cells[ROUT + p];
   cells[RACT + c] = cells[RACT + p];
   let nid = atomicAdd(&atom[CTRL + C_NEXTID], 1u);
@@ -1456,6 +1483,8 @@ fn capacityAt(k: u32) -> f32 {
   field[FTMP + k] = max(f, 0.0);
 }
 
+fn learnedImage(i: u32) -> f32 { return unpack2x16float(bitcast<u32>(cells[RSTATE + i].z)).y; }
+
 // Luz que llega a una casilla por tick: franja iluminada y franja oscura (aguas someras y profundas)
 // que siguen a las estaciones. Se reparte entre las células que la piden (sombra).
 fn lightAt(k: u32) -> f32 {
@@ -1564,7 +1593,8 @@ fn lightAt(k: u32) -> f32 {
   cells[RA + c] = vec4f(pos, 0.0, 0.0);
   cells[RB + c] = vec4f(pos, 0.0, 0.0);
   cells[RBODY + c] = vec4f(m, m * 0.8, floor(rnd() * 200.0), rnd() * 6.2831853);
-  cells[RSTATE + c] = vec4f(0.0);
+  // Imagen de búsqueda de partida: la innata del genoma (gen 20).
+  cells[RSTATE + c] = vec4f(0.0, 0.0, bitcast<f32>(pack2x16float(vec2f(0.0, searchImageOf(g)))), 0.0);
   cells[ROUT + c] = vec4f(0.0);
   cells[RACT + c] = vec4f(0.0);
   let nid = atomicAdd(&atom[CTRL + C_NEXTID], 1u);
@@ -1637,10 +1667,10 @@ fn traitVec(i: u32) -> array<f32, 12> {
 // 0–47 histograma de linaje · 48–58 medias de rasgos · 59 depredadoras · 60 generación máx. ·
 // 61 vivas · 62 masa · 63 en organismos (≥ 2) · 64 en organismos ≥ 20 · 65 nº de organismos ×1000
 // (suma de 1/tamaño) · 66 suma de tamaños/4 · 67–70 germen y soma 1–3 · 71 reserva e/m ×100.
-var<workgroup> wst: array<atomic<u32>, 80>;
+var<workgroup> wst: array<atomic<u32>, 128>;
 @compute @workgroup_size(64) fn stats(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) li: u32) {
   atomicStore(&wst[li], 0u);
-  if (li < 16u) { atomicStore(&wst[64u + li], 0u); }
+  atomicStore(&wst[64u + li], 0u);
   workgroupBarrier();
   let i = gid.x;
   if (i < MAXC) {
@@ -1667,6 +1697,18 @@ var<workgroup> wst: array<atomic<u32>, 80>;
         }
         if (P.germline > 0.5) { atomicAdd(&wst[67u + (mt.z >> 30u)], 1u); }
       }
+      // 80–95: firmas de las presas · 96–111: imágenes de búsqueda de las cazadoras (16 clases) ·
+      // 112: suma de σ de las cazadoras ×1000 · 113: cazadoras (dieta ≥ 0,4).
+      if (P.preyPref > 0.5) {
+        let gq = mt.w - 1u;
+        if (cells[RID + i].y >= 0.4) {
+          atomicAdd(&wst[96u + min(u32(learnedImage(i) * 16.0), 15u)], 1u);
+          atomicAdd(&wst[112u], u32(prefWidth(gq) * 1000.0));
+          atomicAdd(&wst[113u], 1u);
+        } else {
+          atomicAdd(&wst[80u + min(u32(signatureOf(gq) * 16.0), 15u)], 1u);
+        }
+      }
       // 72–75: estrategia dominante (recursos múltiples): luz, nutrientes, restos, caza.
       if (P.resources > 0.5) {
         if (cells[RID + i].y >= 0.4) { atomicAdd(&wst[75u], 1u); }
@@ -1683,10 +1725,8 @@ var<workgroup> wst: array<atomic<u32>, 80>;
   if (v != 0u) {
     if (li == 60u) { atomicMax(&atom[STATS + 60u], v); } else { atomicAdd(&atom[STATS + li], v); }
   }
-  if (li < 16u) {
-    let v2 = atomicLoad(&wst[64u + li]);
-    if (v2 != 0u) { atomicAdd(&atom[STATS + 64u + li], v2); }
-  }
+  let v2 = atomicLoad(&wst[64u + li]);
+  if (v2 != 0u) { atomicAdd(&atom[STATS + 64u + li], v2); }
 }
 
 // ── Resumen por genoma (ranking de linajes) ──────────────────────────────────
@@ -1869,6 +1909,9 @@ var<workgroup> wst: array<atomic<u32>, 80>;
   outb[INSP + 49u] = bitcast<u32>(ta.x);
   outb[INSP + 50u] = bitcast<u32>(ta.y);
   outb[INSP + 51u] = bitcast<u32>(ta.z);
+  outb[INSP + 52u] = bitcast<u32>(signatureOf(mt.w - 1u));
+  outb[INSP + 53u] = bitcast<u32>(unpack2x16float(bitcast<u32>(cells[RSTATE + idx].z)).y);
+  outb[INSP + 54u] = bitcast<u32>(prefWidth(mt.w - 1u));
 }
 `;
   }
@@ -1894,6 +1937,20 @@ fn funcLevels(g: u32, t: u32, open: bool) -> vec3f {
   let b = 4u + 3u * (t - 1u);
   let w = max(vec3f(gene(g, b), gene(g, b + 1u), gene(g, b + 2u)), vec3f(0.0)) + vec3f(0.02);
   return pow(w / (w.x + w.y + w.z), vec3f(1.5));
+}
+// Depredadoras con preferencias: firma química de superficie (gen 19), imagen de búsqueda (gen 20),
+// ambas como un ángulo de 0 a 1, y especificidad (gen 21) como el ancho σ de la preferencia.
+fn signatureOf(g: u32) -> f32 { return fract(0.5 * gene(g, 19u)); }
+// Imagen de búsqueda innata (gen 20): el punto de partida; la que usa cada cazadora se aprende (RSTATE.z).
+fn searchImageOf(g: u32) -> f32 { return fract(0.5 * gene(g, 20u)); }
+fn prefWidth(g: u32) -> f32 { return 0.05 + 0.45 / (1.0 + exp(-gene(g, 21u))); }
+// Rendimiento del mordisco según la coincidencia entre firma e imagen: una campana de ancho σ con
+// altura (0,2/σ)^k (prefPow, 0,5 por defecto). La especialista (σ chico) rinde el doble con su presa y casi nada con las demás;
+// la generalista (σ grande) muerde a todas, pero menos.
+fn preyMatch(sig: f32, img: f32, sg: f32, k: f32) -> f32 {
+  let dd = abs(sig - img);
+  let dc = min(dd, 1.0 - dd);
+  return pow(0.2 / sg, k) * exp(-dc * dc / (2.0 * sg * sg));
 }
 // Estrategia de alimentación (recursos múltiples, genes 16–18): reparto entre luz, nutrientes y restos.
 fn trophicAlloc(g: u32) -> vec3f {
@@ -1966,6 +2023,11 @@ fn colorOf(mode: u32, gl: bool, open: bool, ii: u32, body: vec4f, idv: vec4f) ->
         c = c / max(max(c.x, max(c.y, c.z)), 1.0);
       }
     } else { c = hsv(idv.x, 0.5, 0.45); }
+  } else if (mode == 8u) {
+    // Firma: tono = firma química de la célula. Las cazadoras, pálidas, con el tono de la firma que buscan.
+    let gq = metaB[ii].w - 1u;
+    if (idv.y >= 0.4) { c = hsv(unpack2x16float(bitcast<u32>(cells[RSTATE + ii].z)).y, 0.3, 1.0); }
+    else { c = hsv(signatureOf(gq), 0.85, 0.95); }
   } else if (mode == 7u) {
     // Estrategia: verde = luz · azul = nutrientes · ocre = restos · rojo = caza (dieta carnívora).
     let a = pow(trophicAlloc(metaB[ii].w - 1u), vec3f(2.0));
@@ -2261,7 +2323,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       this.ready = false;
       this.lostReason = null;
       this.onStats = null; this.onSample = null; this.onInspect = null; this.onError = null;
-      this.uData = new ArrayBuffer(132 * 4);
+      this.uData = new ArrayBuffer(136 * 4);
       this.uf = new Float32Array(this.uData);
       this.uu = new Uint32Array(this.uData);
       this.rData = new ArrayBuffer(40 * 4);
@@ -2295,7 +2357,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
       const mk = (n, usage, label) => dev.createBuffer({ size: n, usage, label });
       this.buffers = {
-        uniform: mk(132 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
+        uniform: mk(136 * 4, GPUBufferUsage.UNIFORM | CD, 'params'),
         runiform: mk(40 * 4, GPUBufferUsage.UNIFORM | CD, 'render-params'),
         cells: mk(NREG * L.MAX * 16, S | CD | CS, 'cells'),
         meta: mk(L.MAX * 16, S | CD | CS, 'meta'),
@@ -2538,6 +2600,7 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       f[120] = p.adultSpan || 300; f[121] = p.porosity ? 1 : 0; f[122] = p.porForce || 0; f[123] = p.cycleMin || 0;
       f[124] = p.resources ? 1 : 0; f[125] = p.lightFlux ?? 0.25; f[126] = p.lightBands ?? 0.85; f[127] = p.detDecay ?? 0.0003;
       f[128] = p.detFrac ?? 0.85; f[129] = p.tradeoff || 2; f[130] = p.detDiff ?? 0.3; f[131] = p.detYield ?? 1;
+      f[132] = p.preyPref ? 1 : 0; f[133] = p.prefPow ?? 0.5; f[134] = p.learnRate ?? 0.05; f[135] = 0;
       this.device.queue.writeBuffer(this.buffers.uniform, 0, this.uData);
     }
 
@@ -2613,6 +2676,9 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
       g[21] = gauss();   // tamaño adulto (ciclo de vida): 15 + 300·sigmoide(gen)
       // Bloque 3 (genes 16–23): estrategia de alimentación [luz, nutrientes, restos]; el resto, libre.
       for (let k = 24; k < 27; k++) g[k] = gauss() * 0.8;
+      g[27] = rand() * 2;   // gen 19: firma (ángulo = fract(gen/2))
+      g[28] = rand() * 2;   // gen 20: imagen de búsqueda
+      g[29] = gauss();      // gen 21: especificidad (σ de 0,05 a 0,5)
       const s1 = 1.3 / Math.sqrt(NI), s2 = 1.6 / Math.sqrt(NH);
       for (let k = 8 * HB; k < 8 * OV; k++) g[k] = gauss() * s1;
       for (let k = 8 * OV; k < 8 * BV; k++) g[k] = gauss() * s2;
@@ -2922,6 +2988,10 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
         fates: [a[s + 67], a[s + 68], a[s + 69], a[s + 70]],
         reserve: n ? a[s + 71] / 100 / n : 0,
         strategies: this.p.resources ? [a[s + 72], a[s + 73], a[s + 74], a[s + 75]] : null,
+        prey: this.p.preyPref ? {
+          sig: Array.from(a.subarray(s + 80, s + 96)), img: Array.from(a.subarray(s + 96, s + 112)),
+          width: a[s + 113] ? a[s + 112] / 1000 / a[s + 113] : 0, hunters: a[s + 113],
+        } : null,
         genomes: this.L.GMAX - a[8],
         births: a[5], deaths: a[6], kills: a[7], swaps: a[12], swapTries: a[13],
         season: this.season(),
@@ -2993,6 +3063,10 @@ fn ringMask(dpx: f32, radius: f32, width: f32) -> f32 {
           const ta = [f[49], f[50], f[51]];
           desc.strategy = { light: ta[0], nutrients: ta[1], detritus: ta[2] };
           desc.extra.push({ label: 'Estrategia', text: strategyText(ta) });
+        }
+        if (this.p.preyPref) {
+          desc.extra.push({ label: 'Firma', text: `${Math.round(f[52] * 100)} / 100` });
+          if (f[17] >= 0.4) desc.extra.push({ label: 'Busca', text: `firma ${Math.round(f[53] * 100)} · ${f[54] < 0.15 ? 'especialista' : f[54] > 0.3 ? 'generalista' : 'intermedia'} (σ ${f[54].toFixed(2)})` });
         }
         if (this.p.bodies) desc.extra.push({ label: 'Organismo', text: `#${u[28]} · ${u[29].toLocaleString('es-ES')} ${u[29] === 1 ? 'célula' : 'células'}` });
         if (this.p.bodies) {
